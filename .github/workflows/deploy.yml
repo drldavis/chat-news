@@ -2,7 +2,7 @@ name: Deploy to Cloud Run
 
 on:
   push:
-    branches: [ main, fix/deployment-auth ]
+    branches: [ main ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
