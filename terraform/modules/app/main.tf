@@ -436,7 +436,7 @@ resource "google_service_account_iam_member" "github_actions_workload_identity_u
   
   service_account_id = google_service_account.github_actions[0].name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/projects/${data.google_project.project.number}/locations/global/workloadIdentityPools/github-actions-pool/attribute.repository/github.com/${var.github_repository}"
+  member             = "principalSet://iam.googleapis.com/projects/${data.google_project.project.number}/locations/global/workloadIdentityPools/github-actions-pool/attribute.repository/${var.github_repository}"
   
   depends_on = [google_iam_workload_identity_pool.github_actions]
 }
