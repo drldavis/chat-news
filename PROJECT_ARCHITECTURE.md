@@ -1,0 +1,300 @@
+# Go Web Application Architecture Guide
+
+This document describes the architecture and structure used in this news chat application, which can serve as a template for future Go-based web services.
+
+## Overall Architecture
+
+**3-Layer Architecture with Dependency Injection:**
+```
+Handler Layer → Service Layer → Store Layer
+     ↓              ↓              ↓
+HTTP Routing   Business Logic   Data Access
+```
+
+**External Dependencies:**
+```
+Connection Layer: External API calls (OpenAI, Tavily, etc.)
+Config Layer: Configuration management with secret loading
+Middleware Layer: Authentication, recovery, logging
+```
+
+## Directory Structure
+
+```
+project-root/
+├── main.go                    # Application entry point
+├── go.mod, go.sum            # Go modules
+├── Dockerfile                # Multi-stage container build
+├── config/
+│   └── config.go             # Configuration struct and loading
+├── handler/                  # HTTP request handlers
+│   ├── health.go
+│   ├── auth.go
+│   └── user.go
+├── service/                  # Business logic layer
+│   ├── health.go
+│   ├── user.go
+│   └── [domain].go
+├── store/                    # Data access layer
+│   ├── health.go
+│   ├── user.go
+│   └── [domain].go
+├── middleware/               # HTTP middleware
+│   ├── auth.go
+│   └── recover.go
+├── types/                    # Shared data structures
+│   └── user.go
+├── connection/              # External API clients
+│   └── [service].go
+├── migrations/              # Database migrations
+│   ├── 000001_initial_schema.up.sql
+│   └── 000001_initial_schema.down.sql
+├── config.dev.json         # Development configuration
+├── config.local.json       # Local development configuration
+├── terraform/              # Infrastructure as Code
+│   ├── modules/
+│   │   └── app/            # Reusable application module
+│   └── environments/
+│       ├── dev/            # Development environment
+│       └── prod/           # Production environment
+├── .github/
+│   └── workflows/
+│       └── deploy.yml      # CI/CD pipeline
+└── specs/                  # Documentation and specifications
+    ├── v0.md
+    ├── v1.md
+    └── v2.md
+```
+
+## Layer Responsibilities
+
+### Handler Layer (`handler/`)
+- **Purpose**: HTTP request/response handling and routing
+- **Dependencies**: Services only (never stores directly)
+- **Responsibilities**:
+  - Request validation and parsing
+  - Response formatting (JSON)
+  - HTTP status codes
+  - Route parameter extraction
+- **Pattern**: Each domain gets its own handler file
+
+### Service Layer (`service/`)
+- **Purpose**: Business logic and orchestration
+- **Dependencies**: Stores and external connections
+- **Responsibilities**:
+  - Business rule validation
+  - Data transformation
+  - External API coordination
+  - Transaction management
+  - Error handling and logging
+- **Pattern**: Each domain gets its own service file
+
+### Store Layer (`store/`)
+- **Purpose**: Data persistence and retrieval
+- **Dependencies**: Database only
+- **Responsibilities**:
+  - SQL queries and database operations
+  - Data mapping (DB ↔ Go structs)
+  - Query optimization
+  - Database-specific error handling
+- **Pattern**: Each domain gets its own store file
+
+### Middleware Layer (`middleware/`)
+- **Purpose**: Cross-cutting concerns
+- **Common Middleware**:
+  - Authentication (Firebase token validation)
+  - Request recovery (panic handling)
+  - Logging and metrics
+  - CORS handling
+  - Rate limiting
+
+### Connection Layer (`connection/`)
+- **Purpose**: External service integration
+- **Responsibilities**:
+  - HTTP client management
+  - API authentication
+  - Request/response transformation
+- **Pattern**: One file per external service
+
+## Configuration Management
+
+### Multi-Environment Config
+```go
+type Config struct {
+    // Server
+    Port  string `json:"port"`
+    
+    // Database
+    DBHost           string `json:"db_host"`
+    DBName           string `json:"db_name"`
+    DBUsernameSecret string `json:"db_username_secret"`
+    DBPasswordSecret string `json:"db_password_secret"`
+    
+    // External APIs
+    OpenAIAPIKeySecret string `json:"openai_api_key_secret"`
+    TavilyAPIKeySecret string `json:"tavily_api_key_secret"`
+    
+    // Authentication
+    GCPProjectID             string `json:"gcp_project_id"`
+    FirebaseAPIKeySecret     string `json:"firebase_api_key_secret"`
+    FirebaseAuthDomainSecret string `json:"firebase_auth_domain_secret"`
+    JWTSecret                string `json:"jwt_secret"`
+}
+```
+
+### Secret Management
+- **Development**: Secrets in config files
+- **Production**: Google Secret Manager integration
+- **Pattern**: `*_secret` suffix for secret names, actual values loaded at runtime
+
+## Database Management
+
+### Migration Strategy
+- **Tool**: SQL-based migrations (numbered)
+- **Up/Down**: Each migration has both directions
+- **Indexing**: Strategic indexes for performance
+- **Pattern**: `YYYYMMDD_description.up.sql` / `.down.sql`
+
+### Database Schema Patterns
+```sql
+-- Users table with Firebase integration
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    firebase_user_id VARCHAR(255) UNIQUE,  -- Links to Firebase Auth
+    email VARCHAR(255) UNIQUE,
+    created_at TIMESTAMP DEFAULT NOW(),
+    last_active TIMESTAMP DEFAULT NOW()
+);
+
+-- Indexes for performance
+CREATE INDEX idx_users_firebase_user_id ON users(firebase_user_id);
+CREATE INDEX idx_users_email ON users(email);
+```
+
+## Authentication Architecture
+
+### Firebase Authentication Flow
+```
+Client → Firebase Auth SDK → Firebase ID Token → Go API
+                                      ↓
+Go Middleware → Validate Token → Extract User ID → Database Lookup
+```
+
+### Implementation Pattern
+- **Client**: Firebase Auth SDK handles OAuth flows
+- **Backend**: Firebase Admin SDK validates ID tokens
+- **Database**: Store user data with `firebase_user_id` as foreign key
+- **Middleware**: Token validation on protected routes
+
+## Infrastructure as Code (Terraform)
+
+### Module Structure
+```
+terraform/
+├── modules/
+│   └── app/                 # Reusable application infrastructure
+│       ├── main.tf          # Resources (Cloud Run, Cloud SQL, secrets)
+│       ├── variables.tf     # Input parameters
+│       └── outputs.tf       # Output values
+└── environments/
+    ├── dev/                 # Development environment
+    │   ├── main.tf          # Uses app module with dev values
+    │   ├── variables.tf     # Environment-specific variables
+    │   ├── outputs.tf       # Environment outputs
+    │   └── terraform.tfvars # Actual values (not in git)
+    └── prod/                # Production environment
+        └── ... (same structure)
+```
+
+### Key Infrastructure Components
+- **Cloud Run**: Serverless container hosting
+- **Cloud SQL**: Managed PostgreSQL database
+- **Secret Manager**: Secure secret storage
+- **Firebase**: Authentication and project setup
+- **IAM**: Service accounts and permissions
+
+## CI/CD Pipeline (GitHub Actions)
+
+### Deployment Strategy
+```yaml
+# Triggered on main branch push
+Checkout → Go Tests → Build Docker → Push to GCR → Deploy to Cloud Run
+```
+
+### Multi-stage Docker Build
+```dockerfile
+# Stage 1: Build (large Go image)
+FROM golang:1.21-alpine AS builder
+# ... build static binary
+
+# Stage 2: Runtime (minimal Alpine)
+FROM alpine:latest
+# ... copy binary only (15MB vs 300MB+)
+```
+
+### Environment Variables
+- **Build-time**: Project ID, region, service name
+- **Runtime**: Database connections, secret names, API configurations
+
+## Development Workflow
+
+### Local Development
+1. **Setup**: `go mod download`, local PostgreSQL
+2. **Config**: Use `config.local.json` with local database
+3. **Run**: `go run main.go -config config.local.json`
+4. **Test**: `curl http://localhost:8080/health`
+
+### Deployment
+1. **Push to main**: Triggers GitHub Actions
+2. **Build**: Multi-stage Docker build
+3. **Deploy**: Automatic Cloud Run deployment
+4. **Verify**: Health check endpoints
+
+## Key Patterns and Principles
+
+### Dependency Injection
+- **Constructor pattern**: Each layer receives its dependencies
+- **Interface segregation**: Handlers depend on service interfaces
+- **Testability**: Easy to mock dependencies for testing
+
+### Error Handling
+- **Wrapped errors**: Use `fmt.Errorf("context: %w", err)`
+- **Logging**: Structured logging at service layer
+- **HTTP errors**: Proper status codes and error responses
+
+### Configuration
+- **Environment-aware**: Different configs for dev/prod
+- **Secret separation**: Never commit secrets to git
+- **Validation**: Config validation on startup
+
+### Security
+- **Authentication**: Firebase ID token validation
+- **Authorization**: Database-based permission checks
+- **Secrets**: Google Secret Manager integration
+- **Network**: Cloud Run with IAM service accounts
+
+## Scalability Considerations
+
+### Horizontal Scaling
+- **Stateless**: No session state in application
+- **Database**: Cloud SQL with connection pooling
+- **Caching**: Can add Redis for session/data caching
+
+### Performance
+- **Database indexes**: Strategic indexing for queries
+- **Connection pooling**: Shared database connections
+- **Static builds**: CGO disabled for smaller, faster containers
+
+## Monitoring and Observability
+
+### Health Checks
+- **Endpoint**: `/health` for basic service health
+- **Database**: Connection validation
+- **External services**: Dependency health checks
+
+### Logging
+- **Structured**: JSON-formatted logs
+- **Context**: Request IDs for tracing
+- **Levels**: INFO, WARN, ERROR with appropriate usage
+
+This architecture provides a solid foundation for building scalable, maintainable Go web applications with modern cloud deployment practices.

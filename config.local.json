@@ -1,0 +1,10 @@
+{
+  "port": "8080",
+  "db_host": "localhost:5432",
+  "db_name": "chatnews",
+  "db_username_secret": "db-username",
+  "db_password_secret": "db-password",
+  "gcp_project_id": "",
+  "openai_api_key_secret": "openai-api-key",
+  "tavily_api_key_secret": "tavily-api-key"
+}

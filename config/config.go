@@ -1,0 +1,82 @@
+package config
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+)
+
+type Config struct {
+	// Server
+	Port  string `json:"port"`
+	Local bool   `json:"local"`
+
+	// Database
+	DBHost           string `json:"db_host"`
+	DBName           string `json:"db_name"`
+	DBUsernameSecret string `json:"db_username_secret"`
+	DBPasswordSecret string `json:"db_password_secret"`
+
+	// GCP/Firebase
+	GCPProjectID             string `json:"gcp_project_id"`
+	FirebaseAPIKeySecret     string `json:"firebase_api_key_secret"`
+	FirebaseAuthDomainSecret string `json:"firebase_auth_domain_secret"`
+
+	// External APIs
+	OpenAIAPIKeySecret string `json:"openai_api_key_secret"`
+	TavilyAPIKeySecret string `json:"tavily_api_key_secret"`
+
+	// JWT
+	JWTSecretName string `json:"jwt_secret_name"`
+}
+
+func Load(configPath string) (*Config, error) {
+	// Default config path if not provided
+	if configPath == "" {
+		configPath = "config.json"
+	}
+
+	// Check if config file exists
+	if _, err := os.Stat(configPath); os.IsNotExist(err) {
+		return nil, fmt.Errorf("config file not found: %s", configPath)
+	}
+
+	// Read config file
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read config file: %w", err)
+	}
+
+	// Parse JSON
+	var config Config
+	if err := json.Unmarshal(data, &config); err != nil {
+		return nil, fmt.Errorf("failed to parse config JSON: %w", err)
+	}
+
+	return &config, nil
+}
+
+func (c *Config) Validate() error {
+	if c.Port == "" {
+		return fmt.Errorf("port is required")
+	}
+	if c.DBHost == "" {
+		return fmt.Errorf("db_host is required")
+	}
+	if c.DBName == "" {
+		return fmt.Errorf("db_name is required")
+	}
+	if c.DBUsernameSecret == "" {
+		return fmt.Errorf("db_username_secret is required")
+	}
+	if c.DBPasswordSecret == "" {
+		return fmt.Errorf("db_password_secret is required")
+	}
+	if c.GCPProjectID == "" {
+		return fmt.Errorf("gcp_project_id is required")
+	}
+	if c.JWTSecretName == "" {
+		return fmt.Errorf("jwt_secret_name is required")
+	}
+	return nil
+}

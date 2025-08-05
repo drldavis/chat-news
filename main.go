@@ -1,0 +1,161 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+
+	secretmanager "cloud.google.com/go/secretmanager/apiv1"
+	"cloud.google.com/go/secretmanager/apiv1/secretmanagerpb"
+	firebase "firebase.google.com/go/v4"
+
+	"github.com/drldavis/chat-news/config"
+	"github.com/drldavis/chat-news/handler"
+	"github.com/drldavis/chat-news/middleware"
+	"github.com/drldavis/chat-news/service"
+	"github.com/drldavis/chat-news/store"
+	"github.com/jmoiron/sqlx"
+	_ "github.com/lib/pq"
+)
+
+func getSecret(client *secretmanager.Client, projectID, secretID string) (string, error) {
+	ctx := context.Background()
+	req := &secretmanagerpb.AccessSecretVersionRequest{
+		Name: fmt.Sprintf("projects/%s/secrets/%s/versions/latest", projectID, secretID),
+	}
+
+	result, err := client.AccessSecretVersion(ctx, req)
+	if err != nil {
+		return "", err
+	}
+
+	return string(result.Payload.Data), nil
+}
+
+type Secrets struct {
+	DBUsername   string
+	DBPassword   string
+	OpenAIAPIKey string
+	TavilyAPIKey string
+}
+
+func main() {
+	// Parse command line flags
+	configPath := flag.String("config", "config.dev.json", "Path to configuration file")
+	flag.Parse()
+
+	// Load configuration
+	cfg, err := config.Load(*configPath)
+	if err != nil {
+		panic(fmt.Sprintf("Failed to load config: %v", err))
+	}
+
+	// Validate configuration
+	if err := cfg.Validate(); err != nil {
+		panic(fmt.Sprintf("Configuration validation failed: %v", err))
+	}
+
+	// Load secrets from Secret Manager
+	var secrets Secrets
+
+	ctx := context.Background()
+	secretClient, err := secretmanager.NewClient(ctx)
+	if err != nil {
+		panic(fmt.Sprintf("Failed to create secret manager client: %v", err))
+	}
+	defer secretClient.Close()
+
+	// Load database credentials
+	if cfg.Local {
+		secrets.DBUsername = "postgres"
+		secrets.DBPassword = "password"
+	} else {
+		secrets.DBUsername, err = getSecret(secretClient, cfg.GCPProjectID, cfg.DBUsernameSecret)
+		if err != nil {
+			panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.DBUsernameSecret, err))
+		}
+
+		secrets.DBPassword, err = getSecret(secretClient, cfg.GCPProjectID, cfg.DBPasswordSecret)
+		if err != nil {
+			panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.DBPasswordSecret, err))
+		}
+	}
+
+	// Load OpenAI API Key
+	secrets.OpenAIAPIKey, err = getSecret(secretClient, cfg.GCPProjectID, cfg.OpenAIAPIKeySecret)
+	if err != nil {
+		panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.OpenAIAPIKeySecret, err))
+	}
+
+	// Load Tavily API Key
+	secrets.TavilyAPIKey, err = getSecret(secretClient, cfg.GCPProjectID, cfg.TavilyAPIKeySecret)
+	if err != nil {
+		panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.TavilyAPIKeySecret, err))
+	}
+
+	// Connect to database
+	// URL encode username and password to handle special characters
+	encodedUsername := url.QueryEscape(secrets.DBUsername)
+	encodedPassword := url.QueryEscape(secrets.DBPassword)
+	dbURL := fmt.Sprintf("postgresql://%s:%s@%s/%s?sslmode=disable",
+		encodedUsername, encodedPassword, cfg.DBHost, cfg.DBName)
+	db, err := sqlx.Connect("postgres", dbURL)
+	if err != nil {
+		panic(fmt.Sprintf("Failed to connect to database: %v", err))
+	}
+	defer db.Close()
+
+	// Initialize stores
+	userStore := store.NewUserStore(db)
+
+	// Initialize services
+	healthService := service.NewHealthService()
+	userService := service.NewUserService(userStore)
+
+	// Initialize handlers
+	healthHandler := handler.NewHealthHandler(healthService)
+	authHandler := handler.NewAuthHandler(userService)
+	userHandler := handler.NewUserHandler(userService)
+
+	// Initialize Firebase
+	firebaseConf := &firebase.Config{
+		ProjectID: cfg.GCPProjectID,
+	}
+	firebaseApp, err := firebase.NewApp(ctx, firebaseConf)
+	if err != nil {
+		panic(fmt.Sprintf("Failed to initialize Firebase app: %v", err))
+	}
+
+	firebaseAuth, err := firebaseApp.Auth(ctx)
+	if err != nil {
+		panic(fmt.Sprintf("Failed to initialize Firebase auth: %v", err))
+	}
+
+	// Initialize middleware
+	authMiddleware := middleware.NewAuthMiddleware(cfg, userStore, firebaseAuth)
+
+	// Set up routes
+	mux := http.NewServeMux()
+
+	// Setup routes from handlers
+	healthHandler.SetupRoutes(mux)
+	authHandler.SetupRoutes(mux)
+	userHandler.SetupRoutes(mux, authMiddleware)
+
+	wrapped := middleware.RecoverMiddleware(mux)
+
+	// Use PORT environment variable if set (for Cloud Run), otherwise use config
+	port := cfg.Port
+	if envPort := os.Getenv("PORT"); envPort != "" {
+		port = envPort
+	}
+
+	fmt.Printf("Server starting on port %s\n", port)
+
+	if err := http.ListenAndServe(":"+port, wrapped); err != nil {
+		panic(fmt.Sprintf("Server failed to start: %v", err))
+	}
+}
