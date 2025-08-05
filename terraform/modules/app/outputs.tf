@@ -112,7 +112,7 @@ output "docker_repository_url" {
 # GitHub Actions Workload Identity Federation outputs
 output "github_actions_wif_provider" {
   description = "The Workload Identity Federation provider for GitHub Actions (use as WIF_PROVIDER secret)"
-  value       = var.github_repository != "" ? google_iam_workload_identity_pool_provider.github_actions[0].name : null
+  value       = var.github_repository != "" ? google_iam_workload_identity_pool.github_actions[0].name : null
 }
 
 output "github_actions_service_account" {
