@@ -5,6 +5,7 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 env:
   PROJECT_ID: chat-news-466102
@@ -54,6 +55,7 @@ jobs:
           docker push "${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.SERVICE }}/${{ env.SERVICE }}:${{ github.sha }}"
 
       - name: Deploy to Cloud Run
+        if: github.event_name == 'push'
         id: deploy
         uses: google-github-actions/deploy-cloudrun@v2
         with:
@@ -62,4 +64,5 @@ jobs:
           image: ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.SERVICE }}/${{ env.SERVICE }}:${{ github.sha }}
 
       - name: Show Output
+        if: github.event_name == 'push'
         run: echo ${{ steps.deploy.outputs.url }}
