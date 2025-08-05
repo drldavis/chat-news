@@ -5,6 +5,7 @@ on:
     branches: [ main, fix/deployment-auth ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 env:
   PROJECT_ID: chat-news-466102
