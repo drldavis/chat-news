@@ -430,7 +430,7 @@ resource "google_project_iam_member" "github_actions_storage_admin" {
   member  = "serviceAccount:${google_service_account.github_actions[0].email}"
 }
 
-# Bind GitHub repository to Service Account
+# Bind GitHub repository to Service Account for Workload Identity
 resource "google_service_account_iam_member" "github_actions_workload_identity_user" {
   count = var.github_repository != "" ? 1 : 0
   
@@ -439,6 +439,15 @@ resource "google_service_account_iam_member" "github_actions_workload_identity_u
   member             = "principalSet://iam.googleapis.com/projects/${data.google_project.project.number}/locations/global/workloadIdentityPools/github-actions-pool/attribute.repository/github.com/${var.github_repository}"
   
   depends_on = [google_iam_workload_identity_pool.github_actions]
+}
+
+# Allow GitHub Actions service account to impersonate itself for token creation
+resource "google_service_account_iam_member" "github_actions_token_creator" {
+  count = var.github_repository != "" ? 1 : 0
+  
+  service_account_id = google_service_account.github_actions[0].name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "serviceAccount:${google_service_account.github_actions[0].email}"
 }
 
 # Data source to get project number
