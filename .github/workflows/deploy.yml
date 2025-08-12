@@ -47,6 +47,17 @@ jobs:
           password: '${{ steps.auth.outputs.access_token }}'
           registry: '${{ env.GAR_LOCATION }}-docker.pkg.dev'
 
+      - name: Install migrate CLI
+        run: |
+          curl -L https://github.com/golang-migrate/migrate/releases/download/v4.18.3/migrate.linux-amd64.tar.gz | tar xvz
+          sudo mv migrate /usr/local/bin/
+
+      - name: Run Database Migrations
+        run: |
+          migrate -path migrations -database "${{ secrets.DATABASE_URL }}" up
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
       - name: Build and Push Container
         run: |-
           docker build --platform linux/amd64 -t "${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.SERVICE }}/${{ env.SERVICE }}:${{ github.sha }}" ./

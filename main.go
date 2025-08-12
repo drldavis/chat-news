@@ -35,6 +35,7 @@ func getSecret(client *secretmanager.Client, projectID, secretID string) (string
 	return string(result.Payload.Data), nil
 }
 
+
 type Secrets struct {
 	DBUsername   string
 	DBPassword   string
@@ -142,7 +143,7 @@ func main() {
 
 	// Setup routes from handlers
 	healthHandler.SetupRoutes(mux)
-	authHandler.SetupRoutes(mux)
+	authHandler.SetupRoutes(mux, authMiddleware)
 	userHandler.SetupRoutes(mux, authMiddleware)
 
 	wrapped := middleware.RecoverMiddleware(mux)

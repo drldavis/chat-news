@@ -16,7 +16,7 @@ The layers follow dependency injection patterns where handlers depend on service
 ## Common Commands
 
 ```bash
-# Run the server
+# Run the server (migrations run automatically on startup)
 go run main.go
 
 # Test the health endpoint after starting server
@@ -29,6 +29,48 @@ kill %1
 lsof -ti:8080 | xargs kill -9
 ```
 
+## Database Migrations
+
+Database migrations use the industry-standard `migrate` CLI tool for production safety:
+
+**Local Development:**
+```bash
+# Install migrate CLI tool
+go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
+
+# Start database (creates 'chatnews' database automatically)
+docker-compose up -d postgres
+
+# Run migrations
+migrate -path migrations -database "postgres://postgres:password@localhost:5432/chatnews?sslmode=disable" up
+
+# Start server (no auto-migration)
+go run main.go -config config.local.json
+```
+
+**Production:**
+- Database must be created manually before deployment
+- Migrations run as separate CI/CD step before app deployment
+- App only connects to database (no migration logic)
+
+**Migration Commands:**
+```bash
+# Apply all pending migrations
+migrate -path migrations -database $DATABASE_URL up
+
+# Rollback one migration
+migrate -path migrations -database $DATABASE_URL down 1
+
+# Check migration status
+migrate -path migrations -database $DATABASE_URL version
+```
+
+**Best Practices:**
+- Migrations handled by dedicated CLI tool, not application code
+- CI/CD pipeline runs migrations before deploying app
+- Separation of concerns: migration vs application runtime
+- Production-safe: no auto-migration conflicts during rolling deployments
+
 ## Development Notes
 
 - Server runs on port 8080 by default
@@ -36,7 +78,7 @@ lsof -ti:8080 | xargs kill -9
 ## IMPORTANT: Server Testing Protocol
 
 **ALWAYS follow this sequence when testing server changes:**
-1. Start server: `go run main.go &`
+1. Start server: `go run main.go -config config.local.json > /dev/null 2>&1 &`
 2. Test endpoint: `curl http://localhost:8080/health`
 3. Verify response: Should return `{"status":"healthy"}`
 4. Stop server: `lsof -ti:8080 | xargs kill -9`

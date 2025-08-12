@@ -1,10 +1,14 @@
 {
   "port": "8080",
+  "local": true,
   "db_host": "localhost:5432",
   "db_name": "chatnews",
   "db_username_secret": "db-username",
   "db_password_secret": "db-password",
-  "gcp_project_id": "",
+  "gcp_project_id": "chat-news-466102",
+  "firebase_api_key_secret": "firebase-api-key",
+  "firebase_auth_domain_secret": "firebase-auth-domain",
   "openai_api_key_secret": "openai-api-key",
-  "tavily_api_key_secret": "tavily-api-key"
+  "tavily_api_key_secret": "tavily-api-key",
+  "jwt_secret_name": "jwt-secret"
 }
