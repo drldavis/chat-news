@@ -207,14 +207,6 @@ resource "google_secret_manager_secret" "openai_api_key" {
   }
 }
 
-# Tavily API Key secret (empty - populate manually after creation)
-resource "google_secret_manager_secret" "tavily_api_key" {
-  secret_id = "tavily-api-key"
-  
-  replication {
-    auto {}
-  }
-}
 
 # Firebase API Key secret (empty - populate manually after creation)
 resource "google_secret_manager_secret" "firebase_api_key" {
@@ -258,6 +250,7 @@ resource "google_secret_manager_secret_version" "jwt_secret" {
   secret      = google_secret_manager_secret.jwt_secret.id
   secret_data = random_password.jwt_secret.result
 }
+
 
 # Enable Artifact Registry API
 resource "google_project_service" "artifact_registry" {
@@ -453,4 +446,59 @@ resource "google_service_account_iam_member" "github_actions_token_creator" {
 # Data source to get project number
 data "google_project" "project" {
   project_id = var.project_id
+}
+
+# Enable Cloud Scheduler API
+resource "google_project_service" "cloud_scheduler" {
+  service = "cloudscheduler.googleapis.com"
+}
+
+# Create service account for Cloud Scheduler
+resource "google_service_account" "scheduler" {
+  account_id   = "chatnews-scheduler-${var.environment}"
+  display_name = "ChatNews Scheduler Service Account"
+  description  = "Service account for Cloud Scheduler to trigger article ingestion"
+}
+
+# Grant Cloud Scheduler service account permission to invoke Cloud Run
+resource "google_project_iam_member" "scheduler_run_invoker" {
+  project = var.project_id
+  role    = "roles/run.invoker"
+  member  = "serviceAccount:${google_service_account.scheduler.email}"
+}
+
+# Cloud Scheduler job for hourly article ingestion
+resource "google_cloud_scheduler_job" "article_ingestion" {
+  name             = "chatnews-ingest-${var.environment}"
+  description      = "Hourly article ingestion from HackerNews"
+  schedule         = "0 * * * *"  # Every hour at minute 0
+  time_zone        = "UTC"
+  region           = var.region
+  attempt_deadline = "300s"       # 5 minute timeout
+  
+  retry_config {
+    retry_count          = 3
+    max_retry_duration   = "600s"  # 10 minutes max retry duration
+    min_backoff_duration = "60s"   # 1 minute min backoff
+    max_backoff_duration = "300s"  # 5 minutes max backoff
+  }
+
+  http_target {
+    http_method = "POST"
+    uri         = "${google_cloud_run_service.main.status[0].url}/ingest?limit=200"
+    
+    oidc_token {
+      service_account_email = google_service_account.scheduler.email
+      audience             = google_cloud_run_service.main.status[0].url
+    }
+    
+    headers = {
+      "Content-Type" = "application/json"
+    }
+  }
+
+  depends_on = [
+    google_project_service.cloud_scheduler,
+    google_cloud_run_service.main
+  ]
 }

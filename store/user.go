@@ -105,6 +105,39 @@ func (s *UserStore) MarkOnboardingComplete(userID string) error {
 	return nil
 }
 
+func (s *UserStore) GetByID(userID string) (*types.User, error) {
+	query := `
+		SELECT id, firebase_user_id, email, daily_token_usage, preferences_vector, 
+		       created_at, last_active, onboarding_completed
+		FROM users 
+		WHERE id = $1
+	`
+	
+	var user types.User
+	var preferencesVector pq.Float32Array
+	
+	err := s.db.QueryRowx(query, userID).Scan(
+		&user.ID,
+		&user.FirebaseUserID,
+		&user.Email,
+		&user.DailyTokenUsage,
+		&preferencesVector,
+		&user.CreatedAt,
+		&user.LastActive,
+		&user.OnboardingCompleted,
+	)
+	
+	if err != nil {
+		if err.Error() == "sql: no rows in result set" {
+			return nil, nil // User not found
+		}
+		return nil, fmt.Errorf("failed to get user: %w", err)
+	}
+	
+	user.PreferencesVector = []float32(preferencesVector)
+	return &user, nil
+}
+
 func (s *UserStore) GetTopics() ([]types.Topic, error) {
 	query := `
 		SELECT id, name, description, embedding

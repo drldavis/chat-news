@@ -8,8 +8,9 @@ import (
 
 type Config struct {
 	// Server
-	Port  string `json:"port"`
-	Local bool   `json:"local"`
+	Port        string `json:"port"`
+	Local       bool   `json:"local"`
+	Environment string `json:"environment"`
 
 	// Database
 	DBHost           string `json:"db_host"`
@@ -24,7 +25,6 @@ type Config struct {
 
 	// External APIs
 	OpenAIAPIKeySecret string `json:"openai_api_key_secret"`
-	TavilyAPIKeySecret string `json:"tavily_api_key_secret"`
 
 	// JWT
 	JWTSecretName string `json:"jwt_secret_name"`

@@ -6,7 +6,6 @@
   "db_password_secret": "db-password",
   "gcp_project_id": "chat-news-466102",
   "openai_api_key_secret": "openai-api-key",
-  "tavily_api_key_secret": "tavily-api-key",
   "jwt_secret_name": "jwt-secret",
   "local": false
 }

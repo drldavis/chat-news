@@ -127,7 +127,7 @@ When you run `terraform apply`, here's what gets deployed:
 - **Google Secret Manager secrets** for:
   - Database credentials
   - JWT signing key
-  - API keys (OpenAI, Tavily)
+  - API keys (OpenAI)
   - Firebase configuration
 
 #### 3. **Application Layer**
