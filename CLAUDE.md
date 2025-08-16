@@ -87,3 +87,4 @@ migrate -path migrations -database $DATABASE_URL version
 **The `kill %1` method is unreliable. Always use `lsof -ti:8080 | xargs kill -9` for consistent cleanup.**
 
 **Never leave servers running unattended after testing.**
+- when you run the server redirect logs to a file so that you can read them

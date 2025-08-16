@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/drldavis/chat-news/connection"
@@ -48,29 +49,100 @@ func (s *ArticleService) IngestArticles(limit int) (*types.IngestResponse, error
 
 	log.Printf("Fetched %d stories from HackerNews", len(stories))
 
-	response := &types.IngestResponse{
+	// Create thread-safe response with mutexes
+	response := &safeIngestResponse{
 		ProcessedArticles: len(stories),
-		Errors:            make([]string, 0),
+		errors:            make([]string, 0),
 	}
 
-	// Process each story
+	// Process stories concurrently with rate limiting
+	maxConcurrent := 8 // Limit concurrent processing to avoid overwhelming APIs
+	semaphore := make(chan struct{}, maxConcurrent)
+	var wg sync.WaitGroup
+
 	for _, story := range stories {
-		err := s.processStory(story, response)
-		if err != nil {
-			errMsg := fmt.Sprintf("Error processing story %d: %v", story.ID, err)
-			log.Print(errMsg)
-			response.Errors = append(response.Errors, errMsg)
-		}
+		wg.Add(1)
+		go func(story *connection.HNStory) {
+			defer wg.Done()
+			semaphore <- struct{}{} // Acquire
+			defer func() { <-semaphore }() // Release
+
+			err := s.processStoryThreadSafe(story, response)
+			if err != nil {
+				errMsg := fmt.Sprintf("Error processing story %d: %v", story.ID, err)
+				log.Print(errMsg)
+				response.addError(errMsg)
+			}
+		}(story)
 	}
 
-	log.Printf("Ingestion complete: %d new, %d updated, %d skipped, %d errors",
-		response.NewArticles, response.UpdatedArticles, response.SkippedArticles, len(response.Errors))
+	// Wait for all processing to complete
+	wg.Wait()
 
-	return response, nil
+	log.Printf("Ingestion complete: %d new, %d skipped, %d errors",
+		response.getNewArticles(), response.getSkippedArticles(), len(response.getErrors()))
+
+	// Convert back to regular response
+	finalResponse := &types.IngestResponse{
+		ProcessedArticles: response.ProcessedArticles,
+		NewArticles:      response.getNewArticles(),
+		UpdatedArticles:  0, // We don't update existing articles, only skip them
+		SkippedArticles:  response.getSkippedArticles(),
+		Errors:          response.getErrors(),
+	}
+
+	return finalResponse, nil
 }
 
-// processStory handles the complete processing pipeline for a single story
-func (s *ArticleService) processStory(story *connection.HNStory, response *types.IngestResponse) error {
+// safeIngestResponse provides thread-safe counters for concurrent processing
+type safeIngestResponse struct {
+	ProcessedArticles int
+	newArticles      int
+	skippedArticles  int
+	errors           []string
+	mu               sync.Mutex
+}
+
+func (r *safeIngestResponse) incrementNew() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.newArticles++
+}
+
+func (r *safeIngestResponse) incrementSkipped() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.skippedArticles++
+}
+
+func (r *safeIngestResponse) addError(err string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.errors = append(r.errors, err)
+}
+
+func (r *safeIngestResponse) getNewArticles() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.newArticles
+}
+
+func (r *safeIngestResponse) getSkippedArticles() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.skippedArticles
+}
+
+func (r *safeIngestResponse) getErrors() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	errorsCopy := make([]string, len(r.errors))
+	copy(errorsCopy, r.errors)
+	return errorsCopy
+}
+
+// processStoryThreadSafe handles the complete processing pipeline for a single story (thread-safe version)
+func (s *ArticleService) processStoryThreadSafe(story *connection.HNStory, response *safeIngestResponse) error {
 	externalID := strconv.Itoa(story.ID)
 
 	// Check if article already exists
@@ -81,7 +153,7 @@ func (s *ArticleService) processStory(story *connection.HNStory, response *types
 
 	if existingArticle != nil {
 		// Article already exists, skip processing
-		response.SkippedArticles++
+		response.incrementSkipped()
 		return nil
 	}
 
@@ -89,8 +161,9 @@ func (s *ArticleService) processStory(story *connection.HNStory, response *types
 	content, err := s.openaiClient.ExtractWebContent(story.URL)
 	if err != nil {
 		log.Printf("Failed to extract content for %s: %v", story.URL, err)
-		// Fallback to title if content extraction fails
-		content = story.Title
+		// Skip article if content extraction fails
+		response.incrementSkipped()
+		return nil
 	}
 
 	// Generate LLM analysis
@@ -111,8 +184,8 @@ func (s *ArticleService) processStory(story *connection.HNStory, response *types
 		return fmt.Errorf("failed to generate embeddings: %w", err)
 	}
 
-	contentVector := embeddings[0]
-	analysisVector := embeddings[1]
+	contentVector := types.Vector(embeddings[0])
+	analysisVector := types.Vector(embeddings[1])
 
 	// Create article request
 	articleReq := types.CreateArticleRequest{
@@ -134,7 +207,7 @@ func (s *ArticleService) processStory(story *connection.HNStory, response *types
 	if err != nil {
 		return fmt.Errorf("failed to create article: %w", err)
 	}
-	response.NewArticles++
+	response.incrementNew()
 
 	return nil
 }
@@ -158,8 +231,8 @@ func (s *ArticleService) GetUserFeed(userID string, limit, offset int) (*types.F
 	var total int
 
 	if user != nil && len(user.PreferencesVector) > 0 {
-		// Convert float32 user vector to float64 for similarity search
-		userVector := make([]float64, len(user.PreferencesVector))
+		// Convert float32 user vector to Vector for similarity search
+		userVector := make(types.Vector, len(user.PreferencesVector))
 		for i, v := range user.PreferencesVector {
 			userVector[i] = float64(v)
 		}

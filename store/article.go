@@ -3,10 +3,11 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/lib/pq"
 	"github.com/drldavis/chat-news/types"
 )
 
@@ -16,6 +17,15 @@ type ArticleStore struct {
 
 func NewArticleStore(db *sqlx.DB) *ArticleStore {
 	return &ArticleStore{db: db}
+}
+
+// vectorToString converts a Vector to pgvector format
+func vectorToString(vector types.Vector) string {
+	strs := make([]string, len(vector))
+	for i, v := range vector {
+		strs[i] = strconv.FormatFloat(v, 'f', -1, 64)
+	}
+	return "[" + strings.Join(strs, ",") + "]"
 }
 
 // GetByExternalID gets an article by its external ID (e.g., HackerNews ID)
@@ -59,8 +69,8 @@ func (s *ArticleStore) Create(req types.CreateArticleRequest) (*types.Article, e
 		req.Score,
 		req.Author,
 		req.PublishedAt,
-		pq.Array(req.ContentVector),
-		pq.Array(req.AnalysisVector),
+		vectorToString(req.ContentVector),
+		vectorToString(req.AnalysisVector),
 	).Scan(&article.ID, &article.CreatedAt, &article.UpdatedAt)
 	
 	if err != nil {
@@ -106,19 +116,19 @@ func (s *ArticleStore) Update(id string, req types.CreateArticleRequest) (*types
 		req.Score,
 		req.Author,
 		req.PublishedAt,
-		pq.Array(req.ContentVector),
-		pq.Array(req.AnalysisVector),
+		vectorToString(req.ContentVector),
+		vectorToString(req.AnalysisVector),
 	)
 	
 	if err != nil {
-		return nil, fmt.Errorf("failed to update article %d: %w", id, err)
+		return nil, fmt.Errorf("failed to update article %s: %w", id, err)
 	}
 	
 	return &article, nil
 }
 
 // GetSimilarArticles finds articles similar to the given vector
-func (s *ArticleStore) GetSimilarArticles(userVector []float64, limit, offset int) ([]types.Article, int, error) {
+func (s *ArticleStore) GetSimilarArticles(userVector types.Vector, limit, offset int) ([]types.Article, int, error) {
 	// First get the total count
 	countQuery := `SELECT COUNT(*) FROM articles`
 	var total int
@@ -137,7 +147,7 @@ func (s *ArticleStore) GetSimilarArticles(userVector []float64, limit, offset in
 	`
 	
 	var articles []types.Article
-	err := s.db.Select(&articles, query, pq.Array(userVector), limit, offset)
+	err := s.db.Select(&articles, query, vectorToString(userVector), limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to get similar articles: %w", err)
 	}

@@ -80,6 +80,35 @@ type OpenAIChatResponse struct {
 	} `json:"usage"`
 }
 
+// OpenAIResponsesRequest represents a request to the Responses API
+type OpenAIResponsesRequest struct {
+	Model string                 `json:"model"`
+	Input string                 `json:"input"`
+	Tools []ResponsesTool        `json:"tools,omitempty"`
+}
+
+// ResponsesTool represents a tool for the Responses API
+type ResponsesTool struct {
+	Type string `json:"type"`
+}
+
+// OpenAIResponsesResponse represents the response from Responses API
+type OpenAIResponsesResponse struct {
+	ID     string `json:"id"`
+	Object string `json:"object"`
+	Output []struct {
+		ID      string `json:"id,omitempty"`
+		Type    string `json:"type"`
+		Status  string `json:"status"`
+		Role    string `json:"role,omitempty"`
+		Content []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content,omitempty"`
+	} `json:"output"`
+	OutputText string `json:"output_text"`
+}
+
 // NewOpenAIClient creates a new OpenAI API client
 func NewOpenAIClient(apiKey string) *OpenAIClient {
 	return &OpenAIClient{
@@ -119,7 +148,10 @@ func (c *OpenAIClient) GetEmbeddings(texts []string) ([][]float64, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("API returned status %d", resp.StatusCode)
+		// Read the error response body for debugging
+		var errorBody bytes.Buffer
+		errorBody.ReadFrom(resp.Body)
+		return nil, fmt.Errorf("API returned status %d: %s", resp.StatusCode, errorBody.String())
 	}
 
 	var embeddingResp OpenAIEmbeddingResponse
@@ -217,33 +249,18 @@ Provide a comprehensive summary that includes:
 
 Return only the extracted content, no additional formatting or metadata.`, url)
 
-	messages := []ChatMessage{
-		{
-			Role:    "system",
-			Content: "You are a web content extractor. Extract and summarize the main content from URLs provided by users using the web search tool.",
-		},
-		{
-			Role:    "user",
-			Content: prompt,
-		},
-	}
-
-	// Include web search tool
-	tools := []Tool{
-		{
-			Type: "web_search",
+	// Use the Responses API with web search
+	req := OpenAIResponsesRequest{
+		Model: "gpt-4o-mini",
+		Input: prompt,
+		Tools: []ResponsesTool{
+			{
+				Type: "web_search_preview",
+			},
 		},
 	}
 
-	req := OpenAIChatRequest{
-		Model:       "gpt-4o-mini",
-		Messages:    messages,
-		MaxTokens:   800,
-		Temperature: 0.1,
-		Tools:       tools,
-	}
-
-	return c.makeChatRequest(req)
+	return c.makeResponsesRequest(req)
 }
 
 // makeChatRequest makes a chat completion request and returns the content
@@ -268,7 +285,10 @@ func (c *OpenAIClient) makeChatRequest(req OpenAIChatRequest) (string, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("API returned status %d", resp.StatusCode)
+		// Read the error response body for debugging
+		var errorBody bytes.Buffer
+		errorBody.ReadFrom(resp.Body)
+		return "", fmt.Errorf("API returned status %d: %s", resp.StatusCode, errorBody.String())
 	}
 
 	var chatResp OpenAIChatResponse
@@ -281,4 +301,54 @@ func (c *OpenAIClient) makeChatRequest(req OpenAIChatRequest) (string, error) {
 	}
 
 	return chatResp.Choices[0].Message.Content, nil
+}
+
+// makeResponsesRequest makes a responses API request and returns the content
+func (c *OpenAIClient) makeResponsesRequest(req OpenAIResponsesRequest) (string, error) {
+	reqBody, err := json.Marshal(req)
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal request: %w", err)
+	}
+
+	httpReq, err := http.NewRequest("POST", fmt.Sprintf("%s/responses", c.baseURL), bytes.NewBuffer(reqBody))
+	if err != nil {
+		return "", fmt.Errorf("failed to create request: %w", err)
+	}
+
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Authorization", fmt.Sprintf("Bearer %s", c.apiKey))
+
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return "", fmt.Errorf("failed to make request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		// Read the error response body for debugging
+		var errorBody bytes.Buffer
+		errorBody.ReadFrom(resp.Body)
+		return "", fmt.Errorf("API returned status %d: %s", resp.StatusCode, errorBody.String())
+	}
+
+	var responsesResp OpenAIResponsesResponse
+	if err := json.NewDecoder(resp.Body).Decode(&responsesResp); err != nil {
+		return "", fmt.Errorf("failed to decode response: %w", err)
+	}
+
+
+	// Extract content from message output items
+	var content string
+	for _, output := range responsesResp.Output {
+		if output.Type == "message" && len(output.Content) > 0 {
+			content = output.Content[0].Text
+			break
+		}
+	}
+
+	if content == "" {
+		return "", fmt.Errorf("no content found in message output")
+	}
+
+	return content, nil
 }
