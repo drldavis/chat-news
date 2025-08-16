@@ -88,3 +88,4 @@ migrate -path migrations -database $DATABASE_URL version
 
 **Never leave servers running unattended after testing.**
 - when you run the server redirect logs to a file so that you can read them
+- When we start a new task, make sure we're not on main
