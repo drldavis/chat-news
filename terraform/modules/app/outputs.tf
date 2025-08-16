@@ -72,10 +72,6 @@ output "openai_api_key_secret_name" {
   value       = google_secret_manager_secret.openai_api_key.secret_id
 }
 
-output "tavily_api_key_secret_name" {
-  description = "The name of the Tavily API key secret"
-  value       = google_secret_manager_secret.tavily_api_key.secret_id
-}
 
 output "firebase_api_key_secret_name" {
   description = "The name of the Firebase API key secret"
@@ -118,4 +114,20 @@ output "github_actions_wif_provider" {
 output "github_actions_service_account" {
   description = "The service account email for GitHub Actions (use as WIF_SERVICE_ACCOUNT secret)"
   value       = var.github_repository != "" ? google_service_account.github_actions[0].email : null
+}
+
+# Cloud Scheduler outputs
+output "scheduler_job_name" {
+  description = "The name of the Cloud Scheduler job for article ingestion"
+  value       = google_cloud_scheduler_job.article_ingestion.name
+}
+
+output "scheduler_service_account_email" {
+  description = "The service account email for Cloud Scheduler"
+  value       = google_service_account.scheduler.email
+}
+
+output "ingestion_schedule" {
+  description = "The cron schedule for article ingestion"
+  value       = google_cloud_scheduler_job.article_ingestion.schedule
 }

@@ -13,7 +13,7 @@ HTTP Routing   Business Logic   Data Access
 
 **External Dependencies:**
 ```
-Connection Layer: External API calls (OpenAI, Tavily, etc.)
+Connection Layer: External API calls (OpenAI, etc.)
 Config Layer: Configuration management with secret loading
 Middleware Layer: Authentication, recovery, logging
 ```
@@ -132,7 +132,6 @@ type Config struct {
     
     // External APIs
     OpenAIAPIKeySecret string `json:"openai_api_key_secret"`
-    TavilyAPIKeySecret string `json:"tavily_api_key_secret"`
     
     // Authentication
     GCPProjectID             string `json:"gcp_project_id"`

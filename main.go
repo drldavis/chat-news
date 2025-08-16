@@ -11,8 +11,10 @@ import (
 	secretmanager "cloud.google.com/go/secretmanager/apiv1"
 	"cloud.google.com/go/secretmanager/apiv1/secretmanagerpb"
 	firebase "firebase.google.com/go/v4"
+	"google.golang.org/api/oauth2/v1"
 
 	"github.com/drldavis/chat-news/config"
+	"github.com/drldavis/chat-news/connection"
 	"github.com/drldavis/chat-news/handler"
 	"github.com/drldavis/chat-news/middleware"
 	"github.com/drldavis/chat-news/service"
@@ -40,7 +42,6 @@ type Secrets struct {
 	DBUsername   string
 	DBPassword   string
 	OpenAIAPIKey string
-	TavilyAPIKey string
 }
 
 func main() {
@@ -91,11 +92,7 @@ func main() {
 		panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.OpenAIAPIKeySecret, err))
 	}
 
-	// Load Tavily API Key
-	secrets.TavilyAPIKey, err = getSecret(secretClient, cfg.GCPProjectID, cfg.TavilyAPIKeySecret)
-	if err != nil {
-		panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.TavilyAPIKeySecret, err))
-	}
+
 
 	// Connect to database
 	// URL encode username and password to handle special characters
@@ -111,15 +108,33 @@ func main() {
 
 	// Initialize stores
 	userStore := store.NewUserStore(db)
+	articleStore := store.NewArticleStore(db)
+
+	// Initialize external API clients
+	hackerNewsClient := connection.NewHackerNewsClient()
+	openaiClient := connection.NewOpenAIClient(secrets.OpenAIAPIKey)
 
 	// Initialize services
 	healthService := service.NewHealthService()
 	userService := service.NewUserService(userStore)
+	articleService := service.NewArticleService(articleStore, userStore, hackerNewsClient, openaiClient)
+
+	// Initialize OAuth2 service for token validation
+	oauth2Service, err := oauth2.NewService(ctx)
+	if err != nil {
+		panic(fmt.Sprintf("Failed to create OAuth2 service: %v", err))
+	}
 
 	// Initialize handlers
 	healthHandler := handler.NewHealthHandler(healthService)
 	authHandler := handler.NewAuthHandler(userService)
 	userHandler := handler.NewUserHandler(userService)
+	// Construct scheduler service account email from project and environment
+	// Format: chatnews-scheduler-{environment}@{project-id}.iam.gserviceaccount.com
+	schedulerServiceEmail := fmt.Sprintf("chatnews-scheduler-%s@%s.iam.gserviceaccount.com", cfg.Environment, cfg.GCPProjectID)
+	
+	ingestHandler := handler.NewIngestHandler(articleService, schedulerServiceEmail, oauth2Service, cfg)
+	feedHandler := handler.NewFeedHandler(articleService, cfg)
 
 	// Initialize Firebase
 	firebaseConf := &firebase.Config{
@@ -141,10 +156,16 @@ func main() {
 	// Set up routes
 	mux := http.NewServeMux()
 
+	// Serve Next.js static export
+	fs := http.FileServer(http.Dir("./frontend-nextjs/out/"))
+	mux.Handle("/", fs)
+
 	// Setup routes from handlers
 	healthHandler.SetupRoutes(mux)
 	authHandler.SetupRoutes(mux, authMiddleware)
 	userHandler.SetupRoutes(mux, authMiddleware)
+	ingestHandler.SetupRoutes(mux)
+	feedHandler.SetupRoutes(mux, authMiddleware)
 
 	wrapped := middleware.RecoverMiddleware(mux)
 

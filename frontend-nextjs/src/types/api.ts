@@ -1,0 +1,58 @@
+// API types based on the Go backend
+export interface Article {
+  id: string;
+  external_id: string;
+  title: string;
+  url: string;
+  content: string;
+  summary: string;
+  analysis: string;
+  score: number;
+  author: string;
+  published_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FeedResponse {
+  articles: Article[];
+  total: number;
+  offset: number;
+  limit: number;
+  has_more: boolean;
+}
+
+export interface User {
+  id: string;
+  firebase_user_id: string;
+  email: string;
+  daily_token_usage: number;
+  preferences_vector: number[];
+  created_at: string;
+  last_active: string;
+  onboarding_completed: boolean;
+}
+
+export interface IngestResponse {
+  processed_articles: number;
+  new_articles: number;
+  updated_articles: number;
+  skipped_articles: number;
+  errors?: string[];
+}
+
+export interface ApiError {
+  message: string;
+  status: number;
+}
+
+// Query parameters
+export interface FeedParams extends Record<string, unknown> {
+  limit?: number;
+  offset?: number;
+}
+
+export interface AuthToken {
+  token: string;
+  isDemo: boolean;
+}
