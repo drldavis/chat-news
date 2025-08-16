@@ -1,6 +1,9 @@
 # Build stage
 FROM golang:1.24-alpine AS builder
 
+# Install Node.js for building frontend
+RUN apk add --no-cache nodejs npm
+
 WORKDIR /app
 
 # Copy go mod and sum files
@@ -9,7 +12,15 @@ COPY go.mod go.sum ./
 # Download dependencies
 RUN go mod download
 
-# Copy source code
+# Copy frontend source and build
+COPY frontend-nextjs/ ./frontend-nextjs/
+WORKDIR /app/frontend-nextjs
+RUN npm ci && npm run build
+
+# Switch back to app root
+WORKDIR /app
+
+# Copy remaining source code
 COPY . .
 
 # Build the application
@@ -25,6 +36,9 @@ WORKDIR /root/
 
 # Copy the binary from builder stage
 COPY --from=builder /app/main .
+
+# Copy the built frontend from builder stage
+COPY --from=builder /app/frontend-nextjs/out ./frontend-nextjs/out
 
 # Copy config file for production
 COPY config.dev.json ./

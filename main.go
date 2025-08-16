@@ -134,7 +134,7 @@ func main() {
 	schedulerServiceEmail := fmt.Sprintf("chatnews-scheduler-%s@%s.iam.gserviceaccount.com", cfg.Environment, cfg.GCPProjectID)
 	
 	ingestHandler := handler.NewIngestHandler(articleService, schedulerServiceEmail, oauth2Service, cfg)
-	feedHandler := handler.NewFeedHandler(articleService)
+	feedHandler := handler.NewFeedHandler(articleService, cfg)
 
 	// Initialize Firebase
 	firebaseConf := &firebase.Config{
@@ -155,6 +155,10 @@ func main() {
 
 	// Set up routes
 	mux := http.NewServeMux()
+
+	// Serve Next.js static export
+	fs := http.FileServer(http.Dir("./frontend-nextjs/out/"))
+	mux.Handle("/", fs)
 
 	// Setup routes from handlers
 	healthHandler.SetupRoutes(mux)

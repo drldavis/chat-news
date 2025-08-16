@@ -5,17 +5,20 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/drldavis/chat-news/config"
 	"github.com/drldavis/chat-news/middleware"
 	"github.com/drldavis/chat-news/service"
 )
 
 type FeedHandler struct {
 	articleService *service.ArticleService
+	config         *config.Config
 }
 
-func NewFeedHandler(articleService *service.ArticleService) *FeedHandler {
+func NewFeedHandler(articleService *service.ArticleService, cfg *config.Config) *FeedHandler {
 	return &FeedHandler{
 		articleService: articleService,
+		config:         cfg,
 	}
 }
 
@@ -26,11 +29,18 @@ func (h *FeedHandler) GetFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get user ID from auth context
-	userID, ok := middleware.GetUserIDFromContext(r.Context())
-	if !ok {
-		http.Error(w, "User ID not found in context", http.StatusUnauthorized)
-		return
+	// Get user ID from auth context (or use demo user for local development)
+	var userID string
+	if h.config.Local {
+		// For local development, use a demo user ID (valid UUID format)
+		userID = "00000000-0000-0000-0000-000000000001"
+	} else {
+		var ok bool
+		userID, ok = middleware.GetUserIDFromContext(r.Context())
+		if !ok {
+			http.Error(w, "User ID not found in context", http.StatusUnauthorized)
+			return
+		}
 	}
 
 	// Parse query parameters
@@ -63,5 +73,11 @@ func (h *FeedHandler) GetFeed(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *FeedHandler) SetupRoutes(mux *http.ServeMux, authMiddleware *middleware.AuthMiddleware) {
-	mux.Handle("/feed", authMiddleware.RequireAuth(http.HandlerFunc(h.GetFeed)))
+	if h.config.Local {
+		// For local development, bypass auth
+		mux.HandleFunc("/feed", h.GetFeed)
+	} else {
+		// For production, require auth
+		mux.Handle("/feed", authMiddleware.RequireAuth(http.HandlerFunc(h.GetFeed)))
+	}
 }
