@@ -62,6 +62,20 @@ jobs:
           password: '${{ steps.auth.outputs.access_token }}'
           registry: '${{ env.GAR_LOCATION }}-docker.pkg.dev'
 
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.6.0'
+
+      - name: Terraform Init and Apply
+        run: |
+          cd terraform/environments/dev
+          terraform init -backend-config="bucket=chatnews-terraform-state-dev"
+          terraform plan -var-file=terraform.tfvars
+          terraform apply -var-file=terraform.tfvars -auto-approve
+        env:
+          GOOGLE_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
+
       - name: Install migrate CLI
         run: |
           curl -L https://github.com/golang-migrate/migrate/releases/download/v4.18.3/migrate.linux-amd64.tar.gz | tar xvz
