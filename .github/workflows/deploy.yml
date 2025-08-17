@@ -136,9 +136,9 @@ jobs:
         if: steps.infra-changes.outputs.terraform != 'true'
         run: echo "No infrastructure changes detected, skipping Terraform"
 
-  # Build and deploy application
-  deploy:
-    needs: [test, build-frontend, infrastructure]
+  # Build Docker image in parallel
+  build-docker:
+    needs: [test, build-frontend]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -184,6 +184,14 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  # Deploy application (migrations + Cloud Run)
+  deploy:
+    needs: [build-docker, infrastructure]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
       - name: Install migrate CLI
         run: |
           curl -L https://github.com/golang-migrate/migrate/releases/download/v4.18.3/migrate.linux-amd64.tar.gz | tar xvz
