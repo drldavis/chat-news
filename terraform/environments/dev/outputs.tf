@@ -53,15 +53,7 @@ output "firebase_auth_domain" {
 }
 
 # Secret Manager outputs
-output "db_username_secret_name" {
-  description = "The name of the database username secret"
-  value       = module.app.db_username_secret_name
-}
-
-output "db_password_secret_name" {
-  description = "The name of the database password secret"
-  value       = module.app.db_password_secret_name
-}
+# Note: Secrets are now managed manually outside of Terraform for security
 
 # Cloud Run outputs
 output "cloud_run_service_url" {
@@ -92,8 +84,6 @@ output "go_app_config" {
     gcp_project_id       = module.app.project_id
     db_host              = "${module.app.database_public_ip}:5432"
     db_name              = module.app.database_name
-    db_username_secret   = module.app.db_username_secret_name
-    db_password_secret   = module.app.db_password_secret_name
     firebase_auth_domain = module.app.firebase_auth_domain
   }
 }

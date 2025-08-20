@@ -56,37 +56,7 @@ output "firebase_auth_domain" {
 }
 
 # Secret Manager outputs
-output "db_username_secret_name" {
-  description = "The name of the database username secret"
-  value       = google_secret_manager_secret.db_username.secret_id
-}
-
-output "db_password_secret_name" {
-  description = "The name of the database password secret"
-  value       = google_secret_manager_secret.db_password.secret_id
-}
-
-# API Key secret outputs
-output "openai_api_key_secret_name" {
-  description = "The name of the OpenAI API key secret"
-  value       = google_secret_manager_secret.openai_api_key.secret_id
-}
-
-
-output "firebase_api_key_secret_name" {
-  description = "The name of the Firebase API key secret"
-  value       = google_secret_manager_secret.firebase_api_key.secret_id
-}
-
-output "firebase_auth_domain_secret_name" {
-  description = "The name of the Firebase auth domain secret"
-  value       = google_secret_manager_secret.firebase_auth_domain.secret_id
-}
-
-output "jwt_secret_name" {
-  description = "The name of the JWT secret"
-  value       = google_secret_manager_secret.jwt_secret.secret_id
-}
+# Note: Secrets are now managed manually outside of Terraform for security
 
 # Cloud Run outputs
 output "cloud_run_service_url" {

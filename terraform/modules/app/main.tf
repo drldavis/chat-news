@@ -171,85 +171,9 @@ resource "google_sql_user" "main" {
   password = random_password.db_password.result
 }
 
-# Store database credentials in Secret Manager
-resource "google_secret_manager_secret" "db_username" {
-  secret_id = "db-username"
-  
-  replication {
-    auto {}
-  }
-}
-
-resource "google_secret_manager_secret_version" "db_username" {
-  secret      = google_secret_manager_secret.db_username.id
-  secret_data = var.db_username
-}
-
-resource "google_secret_manager_secret" "db_password" {
-  secret_id = "db-password"
-  
-  replication {
-    auto {}
-  }
-}
-
-resource "google_secret_manager_secret_version" "db_password" {
-  secret      = google_secret_manager_secret.db_password.id
-  secret_data = random_password.db_password.result
-}
-
-# OpenAI API Key secret (empty - populate manually after creation)
-resource "google_secret_manager_secret" "openai_api_key" {
-  secret_id = "openai-api-key"
-  
-  replication {
-    auto {}
-  }
-}
-
-
-# Firebase API Key secret (empty - populate manually after creation)
-resource "google_secret_manager_secret" "firebase_api_key" {
-  secret_id = "firebase-api-key"
-  
-  replication {
-    auto {}
-  }
-}
-
-# Firebase Auth Domain secret
-resource "google_secret_manager_secret" "firebase_auth_domain" {
-  secret_id = "firebase-auth-domain"
-  
-  replication {
-    auto {}
-  }
-}
-
-resource "google_secret_manager_secret_version" "firebase_auth_domain" {
-  secret      = google_secret_manager_secret.firebase_auth_domain.id
-  secret_data = "${var.project_id}.firebaseapp.com"
-}
-
-# JWT Secret
-resource "google_secret_manager_secret" "jwt_secret" {
-  secret_id = "jwt-secret"
-  
-  replication {
-    auto {}
-  }
-}
-
-# Generate a random JWT secret
-resource "random_password" "jwt_secret" {
-  length  = 64
-  special = true
-}
-
-resource "google_secret_manager_secret_version" "jwt_secret" {
-  secret      = google_secret_manager_secret.jwt_secret.id
-  secret_data = random_password.jwt_secret.result
-}
+# Note: Secrets are managed manually outside of CI/CD for security
+# Database credentials are handled by the application via environment variables
+# API keys (OpenAI, Firebase) are stored in Secret Manager manually
 
 
 # Enable Artifact Registry API
@@ -428,6 +352,30 @@ resource "google_project_iam_member" "github_actions_service_usage_consumer" {
   
   project = var.project_id
   role    = "roles/serviceusage.serviceUsageConsumer"
+  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
+}
+
+resource "google_project_iam_member" "github_actions_secret_manager_secret_accessor" {
+  count = var.github_repository != "" ? 1 : 0
+  
+  project = var.project_id
+  role    = "roles/secretmanager.secretAccessor"
+  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
+}
+
+resource "google_project_iam_member" "github_actions_sql_client" {
+  count = var.github_repository != "" ? 1 : 0
+  
+  project = var.project_id
+  role    = "roles/cloudsql.client"
+  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
+}
+
+resource "google_project_iam_member" "github_actions_firebase_service_management_consumer" {
+  count = var.github_repository != "" ? 1 : 0
+  
+  project = var.project_id
+  role    = "roles/servicemanagement.serviceController"
   member  = "serviceAccount:${google_service_account.github_actions[0].email}"
 }
 
