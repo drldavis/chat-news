@@ -71,9 +71,38 @@ migrate -path migrations -database $DATABASE_URL version
 - Separation of concerns: migration vs application runtime
 - Production-safe: no auto-migration conflicts during rolling deployments
 
+## Frontend Development
+
+**Single Server Setup (Recommended for Local Development):**
+The Go server serves the built Next.js frontend as static files. This allows running everything with just one command:
+
+```bash
+# Build the frontend first
+cd frontend-nextjs && npm run build
+
+# Then run Go server (serves both API and frontend)
+cd .. && go run main.go -config config.local.json
+
+# Access everything at http://localhost:8080
+```
+
+**Dual Server Setup (for Frontend Development):**
+For active frontend development with hot reload:
+
+```bash
+# Terminal 1: Go backend
+go run main.go -config config.local.json
+
+# Terminal 2: Next.js frontend  
+cd frontend-nextjs && npm run dev
+
+# Frontend at http://localhost:3000, Backend at http://localhost:8080
+```
+
 ## Development Notes
 
 - Server runs on port 8080 by default
+- Frontend build outputs to `frontend-nextjs/out/` which Go serves as static files
 - Please feel free to disagree with me. If you disagree with something I say, tell me. Your critical feedback is essential.
 ## IMPORTANT: Server Testing Protocol
 

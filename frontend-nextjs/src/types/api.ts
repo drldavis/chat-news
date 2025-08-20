@@ -54,5 +54,4 @@ export interface FeedParams extends Record<string, unknown> {
 
 export interface AuthToken {
   token: string;
-  isDemo: boolean;
 }

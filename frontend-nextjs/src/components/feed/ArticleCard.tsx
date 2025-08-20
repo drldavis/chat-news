@@ -47,7 +47,7 @@ export function ArticleCard({ article }: ArticleCardProps) {
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0">
-            <h3 className="text-lg font-semibold leading-6 text-gray-900 hover:text-blue-600 transition-colors">
+            <h3 className="text-lg font-semibold leading-6 text-card-foreground hover:text-primary transition-colors">
               <a 
                 href={article.url} 
                 target="_blank" 
@@ -57,7 +57,7 @@ export function ArticleCard({ article }: ArticleCardProps) {
                 {article.title}
               </a>
             </h3>
-            <div className="flex items-center gap-3 mt-2 text-sm text-gray-600">
+            <div className="flex items-center gap-3 mt-2 text-sm text-muted-foreground">
               <span>by {article.author}</span>
               <span>•</span>
               <span>{timeAgo}</span>
@@ -85,7 +85,7 @@ export function ArticleCard({ article }: ArticleCardProps) {
       </CardHeader>
       
       <CardContent className="pt-0">
-        <p className="text-gray-700 leading-relaxed mb-4">
+        <p className="text-card-foreground leading-relaxed mb-4">
           {article.summary || 'No summary available.'}
         </p>
         

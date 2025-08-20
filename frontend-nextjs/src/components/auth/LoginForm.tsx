@@ -17,8 +17,7 @@ export function LoginForm() {
 
     setIsLoading(true);
     try {
-      const isDemo = token.toLowerCase() === 'demo';
-      login(token, isDemo);
+      login(token);
     } catch (error) {
       console.error('Login failed:', error);
     } finally {
@@ -27,7 +26,7 @@ export function LoginForm() {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-50">
+    <div className="flex items-center justify-center min-h-screen bg-background">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
           <CardTitle className="text-2xl font-bold">NewsChat</CardTitle>
@@ -40,7 +39,7 @@ export function LoginForm() {
             <div>
               <Input
                 type="text"
-                placeholder="Enter auth token (or 'demo' for demo mode)"
+                placeholder="Enter auth token or 'local-bypass'"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
                 required
@@ -55,9 +54,9 @@ export function LoginForm() {
               {isLoading ? 'Authenticating...' : 'Access Feed'}
             </Button>
           </form>
-          <div className="mt-4 text-sm text-gray-600 text-center">
-            <p>For demo mode, enter &quot;demo&quot;</p>
-            <p>For real data, enter a valid JWT token</p>
+          <div className="mt-4 text-sm text-muted-foreground text-center">
+            <p>For local development, enter &quot;local-bypass&quot;</p>
+            <p>For production, enter a valid JWT token</p>
           </div>
         </CardContent>
       </Card>

@@ -4,16 +4,13 @@ const API_BASE_URL = process.env.NODE_ENV === 'development' ? 'http://localhost:
 
 export class ApiClient {
   private token: string | null = null;
-  private isDemo: boolean = false;
 
-  setToken(token: string, isDemo: boolean = false) {
+  setToken(token: string) {
     this.token = token;
-    this.isDemo = isDemo;
   }
 
   clearToken() {
     this.token = null;
-    this.isDemo = false;
   }
 
   private async request<T>(
@@ -27,8 +24,8 @@ export class ApiClient {
       ...(options.headers as Record<string, string>),
     };
 
-    // Add authorization header if not demo mode and not local bypass
-    if (this.token && !this.isDemo && this.token !== 'local-bypass') {
+    // Add authorization header if not local bypass
+    if (this.token && this.token !== 'local-bypass') {
       headers.Authorization = `Bearer ${this.token}`;
     }
 

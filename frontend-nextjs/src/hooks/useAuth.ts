@@ -5,12 +5,11 @@ import { apiClient } from '@/lib/api';
 
 interface AuthState {
   token: string | null;
-  isDemo: boolean;
   isAuthenticated: boolean;
 }
 
 interface AuthContextType extends AuthState {
-  login: (token: string, isDemo?: boolean) => void;
+  login: (token: string) => void;
   logout: () => void;
   checkLocalBypass: () => Promise<boolean>;
 }
@@ -30,15 +29,13 @@ export function useAuth() {
 export function useAuthProvider() {
   const [authState, setAuthState] = useState<AuthState>({
     token: null,
-    isDemo: false,
     isAuthenticated: false,
   });
 
-  const login = useCallback((token: string, isDemo: boolean = false) => {
-    apiClient.setToken(token, isDemo);
+  const login = useCallback((token: string) => {
+    apiClient.setToken(token);
     setAuthState({
       token,
-      isDemo,
       isAuthenticated: true,
     });
   }, []);
@@ -47,7 +44,6 @@ export function useAuthProvider() {
     apiClient.clearToken();
     setAuthState({
       token: null,
-      isDemo: false,
       isAuthenticated: false,
     });
   }, []);
@@ -56,7 +52,7 @@ export function useAuthProvider() {
     try {
       const canAccess = await apiClient.checkApiAccess();
       if (canAccess) {
-        login('local-bypass', false);
+        login('local-bypass');
         return true;
       }
     } catch (error) {
