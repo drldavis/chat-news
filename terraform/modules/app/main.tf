@@ -502,3 +502,43 @@ resource "google_cloud_scheduler_job" "article_ingestion" {
     google_cloud_run_service.main
   ]
 }
+
+# Enable Cloud DNS API
+resource "google_project_service" "dns" {
+  service = "dns.googleapis.com"
+}
+
+# Get the existing DNS zone for mychatnews.com
+data "google_dns_managed_zone" "main" {
+  count = var.domain_name != "" ? 1 : 0
+  name  = "mychatnews-com"
+}
+
+# Create CNAME record for custom domain
+resource "google_dns_record_set" "main" {
+  count = var.domain_name != "" ? 1 : 0
+  
+  name         = "${var.domain_name}."
+  type         = "CNAME"
+  ttl          = 300
+  managed_zone = data.google_dns_managed_zone.main[0].name
+  rrdatas      = [trimsuffix(trimprefix(google_cloud_run_service.main.status[0].url, "https://"), "/")]
+  
+  depends_on = [google_project_service.dns]
+}
+
+# Create domain mapping for Cloud Run
+resource "google_cloud_run_domain_mapping" "main" {
+  count = var.domain_name != "" ? 1 : 0
+  
+  location = var.region
+  name     = var.domain_name
+  
+  metadata {
+    namespace = var.project_id
+  }
+  
+  spec {
+    route_name = google_cloud_run_service.main.name
+  }
+}
