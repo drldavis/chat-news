@@ -423,6 +423,14 @@ resource "google_project_iam_member" "github_actions_storage_admin" {
   member  = "serviceAccount:${google_service_account.github_actions[0].email}"
 }
 
+resource "google_project_iam_member" "github_actions_service_usage_consumer" {
+  count = var.github_repository != "" ? 1 : 0
+  
+  project = var.project_id
+  role    = "roles/serviceusage.serviceUsageConsumer"
+  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
+}
+
 # Bind GitHub repository to Service Account for Workload Identity
 resource "google_service_account_iam_member" "github_actions_workload_identity_user" {
   count = var.github_repository != "" ? 1 : 0
