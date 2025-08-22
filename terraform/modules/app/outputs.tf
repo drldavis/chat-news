@@ -69,6 +69,15 @@ output "cloud_run_service_name" {
   value       = google_cloud_run_service.main.name
 }
 
+output "domain_mapping_status" {
+  description = "The status of the domain mapping (if configured)"
+  value = length(google_cloud_run_domain_mapping.main) > 0 ? {
+    domain_name = google_cloud_run_domain_mapping.main[0].name
+    status      = google_cloud_run_domain_mapping.main[0].status
+    dns_records = google_cloud_run_domain_mapping.main[0].status[0].resource_records
+  } : null
+}
+
 # Artifact Registry outputs
 output "docker_repository_url" {
   description = "The URL of the Docker repository"

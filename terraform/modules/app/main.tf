@@ -31,6 +31,10 @@ resource "google_project_service" "cloud_run" {
   service = "run.googleapis.com" # Cloud Run for hosting
 }
 
+resource "google_project_service" "cloud_domains" {
+  service = "domains.googleapis.com" # For custom domain mapping
+}
+
 resource "google_project_service" "secret_manager" {
   service = "secretmanager.googleapis.com" # Secret Manager
 }
@@ -263,6 +267,22 @@ resource "google_cloud_run_service_iam_member" "public_access" {
   location = google_cloud_run_service.main.location
   role     = "roles/run.invoker"
   member   = "allUsers"
+}
+
+# Custom domain mapping for Cloud Run service
+resource "google_cloud_run_domain_mapping" "main" {
+  count    = var.domain_name != "" ? 1 : 0
+  name     = var.domain_name
+  location = var.region
+
+  spec {
+    route_name = google_cloud_run_service.main.name
+  }
+
+  depends_on = [
+    google_project_service.cloud_domains,
+    google_cloud_run_service.main
+  ]
 }
 
 # Enable additional APIs for Workload Identity Federation

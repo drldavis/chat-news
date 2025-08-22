@@ -66,6 +66,11 @@ output "cloud_run_service_name" {
   value       = module.app.cloud_run_service_name
 }
 
+output "domain_mapping_status" {
+  description = "Domain mapping configuration and DNS setup instructions"
+  value       = module.app.domain_mapping_status
+}
+
 # GitHub Actions CI/CD outputs
 output "github_actions_wif_provider" {
   description = "Workload Identity Federation provider for GitHub Actions (add as WIF_PROVIDER secret)"
