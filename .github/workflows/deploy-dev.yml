@@ -43,29 +43,15 @@ jobs:
         run: npm run lint
         working-directory: ./frontend-nextjs
 
-  # Build frontend - conditional based on file changes
+  # Build frontend
   build-frontend:
     needs: test
     runs-on: ubuntu-latest
-    outputs:
-      frontend-changed: ${{ steps.changes.outputs.frontend }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-
-      - name: Check for frontend changes
-        id: changes
-        run: |
-          if git diff --name-only HEAD^ HEAD | grep -E '^frontend-nextjs/' > /dev/null; then
-            echo "frontend=true" >> $GITHUB_OUTPUT
-          else
-            echo "frontend=false" >> $GITHUB_OUTPUT
-          fi
 
       - name: Set up Node.js
-        if: steps.changes.outputs.frontend == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -73,17 +59,14 @@ jobs:
           cache-dependency-path: 'frontend-nextjs/package-lock.json'
 
       - name: Install frontend dependencies
-        if: steps.changes.outputs.frontend == 'true'
         run: npm ci
         working-directory: ./frontend-nextjs
 
       - name: Build Next.js frontend
-        if: steps.changes.outputs.frontend == 'true'
         run: npm run build
         working-directory: ./frontend-nextjs
 
       - name: Cache frontend build
-        if: steps.changes.outputs.frontend == 'true'
         uses: actions/cache@v4
         with:
           path: frontend-nextjs/out
@@ -101,21 +84,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Restore frontend build cache (if built)
-        if: needs.build-frontend.outputs.frontend-changed == 'true'
+      - name: Restore frontend build cache
         uses: actions/cache@v4
         with:
           path: frontend-nextjs/out
           key: frontend-build-dev-${{ github.sha }}
           restore-keys: |
             frontend-build-dev-
-
-      - name: Use existing frontend build (if no changes)
-        if: needs.build-frontend.outputs.frontend-changed == 'false'
-        run: |
-          echo "Using existing frontend build - no frontend changes detected"
-          mkdir -p frontend-nextjs/out
-          echo "Frontend placeholder - using last deployed version" > frontend-nextjs/out/index.html
 
       - name: Google Auth
         id: auth
