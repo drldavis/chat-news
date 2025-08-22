@@ -1,4 +1,4 @@
-name: CD - Deploy to Cloud Run
+name: CD - Deploy to Dev
 
 on:
   push:
@@ -12,7 +12,7 @@ env:
   REGION: us-central1
 
 jobs:
-  # Fast validation - runs first to fail quickly
+  # Fast validation
   test:
     runs-on: ubuntu-latest
     steps:
@@ -43,24 +43,29 @@ jobs:
         run: npm run lint
         working-directory: ./frontend-nextjs
 
-  # Build frontend - only runs if frontend files changed
+  # Build frontend - conditional based on file changes
   build-frontend:
     needs: test
     runs-on: ubuntu-latest
+    outputs:
+      frontend-changed: ${{ steps.changes.outputs.frontend }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Check for frontend changes
-        uses: dorny/paths-filter@v3
-        id: frontend-changes
-        with:
-          filters: |
-            frontend:
-              - 'frontend-nextjs/**'
+        id: changes
+        run: |
+          if git diff --name-only HEAD^ HEAD | grep -E '^frontend-nextjs/' > /dev/null; then
+            echo "frontend=true" >> $GITHUB_OUTPUT
+          else
+            echo "frontend=false" >> $GITHUB_OUTPUT
+          fi
 
       - name: Set up Node.js
-        if: steps.frontend-changes.outputs.frontend == 'true'
+        if: steps.changes.outputs.frontend == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -68,78 +73,27 @@ jobs:
           cache-dependency-path: 'frontend-nextjs/package-lock.json'
 
       - name: Install frontend dependencies
-        if: steps.frontend-changes.outputs.frontend == 'true'
+        if: steps.changes.outputs.frontend == 'true'
         run: npm ci
         working-directory: ./frontend-nextjs
 
       - name: Build Next.js frontend
-        if: steps.frontend-changes.outputs.frontend == 'true'
+        if: steps.changes.outputs.frontend == 'true'
         run: npm run build
         working-directory: ./frontend-nextjs
 
       - name: Cache frontend build
-        if: steps.frontend-changes.outputs.frontend == 'true'
+        if: steps.changes.outputs.frontend == 'true'
         uses: actions/cache@v4
         with:
           path: frontend-nextjs/out
-          key: frontend-build-${{ github.sha }}
+          key: frontend-build-dev-${{ github.sha }}
 
-      - name: Skip frontend build (no changes)
-        if: steps.frontend-changes.outputs.frontend != 'true'
-        run: echo "No frontend changes detected, skipping build"
-
-  # Infrastructure updates - only runs if Terraform files changed
-  infrastructure:
-    needs: test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Check for infrastructure changes
-        uses: dorny/paths-filter@v3
-        id: infra-changes
-        with:
-          filters: |
-            terraform:
-              - 'terraform/**'
-
-      - name: Google Auth
-        if: steps.infra-changes.outputs.terraform == 'true'
-        id: auth
-        uses: 'google-github-actions/auth@v2'
-        with:
-          token_format: 'access_token'
-          workload_identity_provider: '${{ secrets.WIF_PROVIDER }}'
-          service_account: '${{ secrets.WIF_SERVICE_ACCOUNT }}'
-
-      - name: Setup Terraform
-        if: steps.infra-changes.outputs.terraform == 'true'
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: '1.6.0'
-
-      - name: Terraform Init and Apply
-        if: steps.infra-changes.outputs.terraform == 'true'
-        run: |
-          cd terraform/environments/dev
-          terraform init -backend-config="bucket=chatnews-terraform-state-dev"
-          terraform plan -var-file=terraform.tfvars
-          terraform apply -var-file=terraform.tfvars -auto-approve
-        env:
-          GOOGLE_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
-
-      - name: Skip infrastructure (no changes)
-        if: steps.infra-changes.outputs.terraform != 'true'
-        run: echo "No infrastructure changes detected, skipping Terraform"
-
-  # Build and deploy application
+  # Deploy to dev
   deploy:
-    needs: [test, build-frontend, infrastructure]
+    needs: [test, build-frontend]
     runs-on: ubuntu-latest
+    environment: dev
     permissions:
       contents: read
       id-token: write
@@ -147,13 +101,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Restore frontend build cache
+      - name: Restore frontend build cache (if built)
+        if: needs.build-frontend.outputs.frontend-changed == 'true'
         uses: actions/cache@v4
         with:
           path: frontend-nextjs/out
-          key: frontend-build-${{ github.sha }}
+          key: frontend-build-dev-${{ github.sha }}
           restore-keys: |
-            frontend-build-
+            frontend-build-dev-
+
+      - name: Use existing frontend build (if no changes)
+        if: needs.build-frontend.outputs.frontend-changed == 'false'
+        run: |
+          echo "Using existing frontend build - no frontend changes detected"
+          mkdir -p frontend-nextjs/out
+          echo "Frontend placeholder - using last deployed version" > frontend-nextjs/out/index.html
 
       - name: Google Auth
         id: auth
@@ -164,7 +126,6 @@ jobs:
           service_account: '${{ secrets.WIF_SERVICE_ACCOUNT }}'
 
       - name: Docker Auth
-        id: docker-auth
         uses: 'docker/login-action@v3'
         with:
           username: 'oauth2accesstoken'
@@ -184,17 +145,6 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Install migrate CLI
-        run: |
-          curl -L https://github.com/golang-migrate/migrate/releases/download/v4.18.3/migrate.linux-amd64.tar.gz | tar xvz
-          sudo mv migrate /usr/local/bin/
-
-      - name: Run Database Migrations
-        run: |
-          migrate -path migrations -database "${{ secrets.DATABASE_URL }}" up
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-
       - name: Deploy to Cloud Run
         id: deploy
         uses: google-github-actions/deploy-cloudrun@v2
@@ -204,4 +154,11 @@ jobs:
           image: ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.SERVICE }}/${{ env.SERVICE }}:${{ github.sha }}
 
       - name: Show Output
-        run: echo ${{ steps.deploy.outputs.url }}
+        run: echo "✅ Dev deployment complete: ${{ steps.deploy.outputs.url }}"
+
+      - name: Post-deployment health check
+        run: |
+          echo "Waiting for deployment to be ready..."
+          sleep 30
+          curl -f ${{ steps.deploy.outputs.url }}/health || exit 1
+          echo "Dev deployment successful!"

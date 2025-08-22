@@ -4,6 +4,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "CONFIRM" to deploy to production'
+        required: true
+        type: string
 
 env:
   PROJECT_ID: chat-news-466102
@@ -12,8 +17,23 @@ env:
   REGION: us-central1
 
 jobs:
+  # Safety check for manual production deployment
+  safety-check:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate confirmation
+        run: |
+          if [ "${{ github.event.inputs.confirm }}" != "CONFIRM" ]; then
+            echo "❌ Production deployment requires typing 'CONFIRM' to proceed"
+            exit 1
+          fi
+          echo "✅ Manual confirmation received for production deployment"
+
   # Fast validation - runs first to fail quickly
   test:
+    needs: [safety-check]
+    if: always() && (needs.safety-check.result == 'success' || needs.safety-check.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
