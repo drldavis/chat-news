@@ -35,6 +35,10 @@ resource "google_project_service" "cloud_domains" {
   service = "domains.googleapis.com" # For custom domain mapping
 }
 
+resource "google_project_service" "dns" {
+  service = "dns.googleapis.com" # For DNS record management
+}
+
 resource "google_project_service" "secret_manager" {
   service = "secretmanager.googleapis.com" # Secret Manager
 }
@@ -287,6 +291,19 @@ resource "google_cloud_run_domain_mapping" "main" {
     google_project_service.cloud_domains,
     google_cloud_run_service.main
   ]
+}
+
+# DNS record for custom domain (only for subdomains of mychatnews.com)
+resource "google_dns_record_set" "domain_mapping" {
+  count = var.domain_name != "" && can(regex("^[^.]+\\.mychatnews\\.com$", var.domain_name)) ? 1 : 0
+  
+  name         = "${var.domain_name}."
+  managed_zone = "mychatnews-com"
+  type         = "CNAME"
+  ttl          = 300
+  rrdatas      = ["ghs.googlehosted.com."]
+
+  depends_on = [google_cloud_run_domain_mapping.main]
 }
 
 # Enable additional APIs for Workload Identity Federation
