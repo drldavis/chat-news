@@ -1,18 +1,31 @@
 'use client';
 
-import { createContext, useContext, useState, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { 
+  auth, 
+  onAuthStateChanged, 
+  signInWithGoogle, 
+  signInWithGithub, 
+  signInWithEmail, 
+  signUpWithEmail, 
+  signOutUser,
+  type User 
+} from '@/lib/firebase';
 import { apiClient } from '@/lib/api';
 
 interface AuthState {
+  user: User | null;
   token: string | null;
-  isDemo: boolean;
   isAuthenticated: boolean;
+  loading: boolean;
 }
 
 interface AuthContextType extends AuthState {
-  login: (token: string, isDemo?: boolean) => void;
-  logout: () => void;
-  checkLocalBypass: () => Promise<boolean>;
+  signInWithGoogle: () => Promise<void>;
+  signInWithGithub: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (email: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -29,46 +42,106 @@ export function useAuth() {
 
 export function useAuthProvider() {
   const [authState, setAuthState] = useState<AuthState>({
+    user: null,
     token: null,
-    isDemo: false,
     isAuthenticated: false,
+    loading: true,
   });
 
-  const login = useCallback((token: string, isDemo: boolean = false) => {
-    apiClient.setToken(token, isDemo);
-    setAuthState({
-      token,
-      isDemo,
-      isAuthenticated: true,
-    });
-  }, []);
-
-  const logout = useCallback(() => {
-    apiClient.clearToken();
-    setAuthState({
-      token: null,
-      isDemo: false,
-      isAuthenticated: false,
-    });
-  }, []);
-
-  const checkLocalBypass = useCallback(async (): Promise<boolean> => {
-    try {
-      const canAccess = await apiClient.checkApiAccess();
-      if (canAccess) {
-        login('local-bypass', false);
-        return true;
+  // Listen for Firebase auth state changes
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        try {
+          // Get the Firebase ID token
+          const token = await user.getIdToken();
+          apiClient.setToken(token);
+          
+          setAuthState({
+            user,
+            token,
+            isAuthenticated: true,
+            loading: false,
+          });
+        } catch (error) {
+          console.error('Error getting ID token:', error);
+          setAuthState({
+            user: null,
+            token: null,
+            isAuthenticated: false,
+            loading: false,
+          });
+        }
+      } else {
+        apiClient.clearToken();
+        setAuthState({
+          user: null,
+          token: null,
+          isAuthenticated: false,
+          loading: false,
+        });
       }
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  const handleSignInWithGoogle = useCallback(async () => {
+    try {
+      await signInWithGoogle();
+      // Auth state will be updated by the onAuthStateChanged listener
     } catch (error) {
-      console.log('Local bypass check failed:', error);
+      console.error('Google sign-in failed:', error);
+      throw error;
     }
-    return false;
-  }, [login]);
+  }, []);
+
+  const handleSignInWithGithub = useCallback(async () => {
+    try {
+      await signInWithGithub();
+      // Auth state will be updated by the onAuthStateChanged listener
+    } catch (error) {
+      console.error('GitHub sign-in failed:', error);
+      throw error;
+    }
+  }, []);
+
+  const handleSignInWithEmail = useCallback(async (email: string, password: string) => {
+    try {
+      await signInWithEmail(email, password);
+      // Auth state will be updated by the onAuthStateChanged listener
+    } catch (error) {
+      console.error('Email sign-in failed:', error);
+      throw error;
+    }
+  }, []);
+
+  const handleSignUpWithEmail = useCallback(async (email: string, password: string) => {
+    try {
+      await signUpWithEmail(email, password);
+      // Auth state will be updated by the onAuthStateChanged listener
+    } catch (error) {
+      console.error('Email sign-up failed:', error);
+      throw error;
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await signOutUser();
+      // Auth state will be updated by the onAuthStateChanged listener
+    } catch (error) {
+      console.error('Sign-out failed:', error);
+      throw error;
+    }
+  }, []);
 
   return {
     ...authState,
-    login,
+    signInWithGoogle: handleSignInWithGoogle,
+    signInWithGithub: handleSignInWithGithub,
+    signInWithEmail: handleSignInWithEmail,
+    signUpWithEmail: handleSignUpWithEmail,
     logout,
-    checkLocalBypass,
   };
 }

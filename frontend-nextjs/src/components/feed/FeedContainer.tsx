@@ -162,7 +162,7 @@ export function FeedContainer() {
     return (
       <div className="container mx-auto px-4 py-8">
         <div className="text-center py-12">
-          <p className="text-gray-600">No articles found.</p>
+          <p className="text-muted-foreground">No articles found.</p>
           <Button 
             variant="outline" 
             onClick={() => refetch()}
@@ -199,7 +199,7 @@ export function FeedContainer() {
             Previous
           </Button>
           
-          <span className="text-sm text-gray-600">
+          <span className="text-sm text-muted-foreground">
             Page {currentPage} of {totalPages}
           </span>
           

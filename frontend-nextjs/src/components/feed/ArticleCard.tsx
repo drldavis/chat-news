@@ -43,11 +43,11 @@ export function ArticleCard({ article }: ArticleCardProps) {
   };
 
   return (
-    <Card className="transition-all duration-200 hover:shadow-md hover:-translate-y-1">
+    <Card className="article-card transition-all duration-200 hover:shadow-md hover:-translate-y-1">
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0">
-            <h3 className="text-lg font-semibold leading-6 text-gray-900 hover:text-blue-600 transition-colors">
+            <h3 className="text-lg font-semibold leading-6 text-foreground hover:text-primary transition-colors">
               <a 
                 href={article.url} 
                 target="_blank" 
@@ -57,7 +57,7 @@ export function ArticleCard({ article }: ArticleCardProps) {
                 {article.title}
               </a>
             </h3>
-            <div className="flex items-center gap-3 mt-2 text-sm text-gray-600">
+            <div className="flex items-center gap-3 mt-2 text-sm text-muted-foreground">
               <span>by {article.author}</span>
               <span>•</span>
               <span>{timeAgo}</span>
@@ -85,7 +85,7 @@ export function ArticleCard({ article }: ArticleCardProps) {
       </CardHeader>
       
       <CardContent className="pt-0">
-        <p className="text-gray-700 leading-relaxed mb-4">
+        <p className="text-muted-foreground leading-relaxed mb-4">
           {article.summary || 'No summary available.'}
         </p>
         
@@ -94,7 +94,7 @@ export function ArticleCard({ article }: ArticleCardProps) {
             variant="default"
             size="sm"
             onClick={handleChatClick}
-            className="flex items-center gap-2"
+            className="btn-primary flex items-center gap-2"
           >
             <ChatBubbleBottomCenterTextIcon className="h-4 w-4" />
             Chat about this
@@ -104,7 +104,7 @@ export function ArticleCard({ article }: ArticleCardProps) {
             variant="outline"
             size="sm"
             onClick={handleShareClick}
-            className="flex items-center gap-2"
+            className="btn flex items-center gap-2"
           >
             <ShareIcon className="h-4 w-4" />
             Share

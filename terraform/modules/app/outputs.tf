@@ -55,6 +55,37 @@ output "firebase_auth_domain" {
   value       = "${var.project_id}.firebaseapp.com"
 }
 
+output "firebase_config" {
+  description = "Complete Firebase configuration for frontend"
+  value = {
+    apiKey            = data.google_firebase_web_app_config.default.api_key
+    authDomain        = "${var.project_id}.firebaseapp.com"
+    projectId         = var.project_id
+    storageBucket     = "${var.project_id}.appspot.com"
+    messagingSenderId = data.google_firebase_web_app_config.default.messaging_sender_id
+    appId             = google_firebase_web_app.default.app_id
+  }
+  sensitive = true
+}
+
+output "firebase_api_key" {
+  description = "Firebase Web API key"
+  value       = data.google_firebase_web_app_config.default.api_key
+  sensitive   = true
+}
+
+output "firebase_app_id" {
+  description = "Firebase App ID"
+  value       = google_firebase_web_app.default.app_id
+  sensitive   = true
+}
+
+output "firebase_messaging_sender_id" {
+  description = "Firebase Messaging Sender ID"
+  value       = data.google_firebase_web_app_config.default.messaging_sender_id
+  sensitive   = true
+}
+
 # Secret Manager outputs
 # Note: Secrets are now managed manually outside of Terraform for security
 

@@ -75,6 +75,7 @@ migrate -path migrations -database $DATABASE_URL version
 
 - Server runs on port 8080 by default
 - Please feel free to disagree with me. If you disagree with something I say, tell me. Your critical feedback is essential.
+- Whenever we start a new feature pull main then checkout a new branch
 ## IMPORTANT: Server Testing Protocol
 
 **ALWAYS follow this sequence when testing server changes:**

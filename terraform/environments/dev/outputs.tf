@@ -52,6 +52,30 @@ output "firebase_auth_domain" {
   value       = module.app.firebase_auth_domain
 }
 
+output "firebase_api_key" {
+  description = "Firebase Web API key"
+  value       = module.app.firebase_api_key
+  sensitive   = true
+}
+
+output "firebase_app_id" {
+  description = "Firebase App ID"
+  value       = module.app.firebase_app_id
+  sensitive   = true
+}
+
+output "firebase_messaging_sender_id" {
+  description = "Firebase Messaging Sender ID"
+  value       = module.app.firebase_messaging_sender_id
+  sensitive   = true
+}
+
+output "firebase_config" {
+  description = "Complete Firebase configuration for frontend"
+  value       = module.app.firebase_config
+  sensitive   = true
+}
+
 # Secret Manager outputs
 # Note: Secrets are now managed manually outside of Terraform for security
 

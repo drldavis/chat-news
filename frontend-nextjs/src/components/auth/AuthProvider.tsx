@@ -1,27 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import React from 'react';
 import { AuthContext, useAuth, useAuthProvider } from '@/hooks/useAuth';
 
 function AuthChecker({ children }: { children: React.ReactNode }) {
-  const { checkLocalBypass, isAuthenticated } = useAuth();
-  const [isChecking, setIsChecking] = useState(true);
+  const { isAuthenticated, loading } = useAuth();
 
-  useEffect(() => {
-    async function initAuth() {
-      // Try local bypass first (for development)
-      await checkLocalBypass();
-      setIsChecking(false);
-    }
-
-    if (!isAuthenticated) {
-      initAuth();
-    } else {
-      setIsChecking(false);
-    }
-  }, [checkLocalBypass, isAuthenticated]);
-
-  if (isChecking) {
+  // Show loading spinner while Firebase is initializing
+  if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900"></div>

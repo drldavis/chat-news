@@ -179,6 +179,22 @@ resource "google_sql_user" "main" {
   password = random_password.db_password.result
 }
 
+# Firebase Web App for client configuration
+resource "google_firebase_web_app" "default" {
+  provider     = google-beta
+  project      = var.project_id
+  display_name = "ChatNews ${title(var.environment)}"
+  
+  depends_on = [google_firebase_project.default]
+}
+
+# Firebase Web App configuration (contains API key)
+data "google_firebase_web_app_config" "default" {
+  provider   = google-beta
+  project    = var.project_id
+  web_app_id = google_firebase_web_app.default.app_id
+}
+
 # Note: Secrets are managed manually outside of CI/CD for security
 # Database credentials are handled by the application via environment variables
 # API keys (OpenAI, Firebase) are stored in Secret Manager manually
