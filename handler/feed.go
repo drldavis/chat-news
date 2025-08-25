@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -51,6 +52,16 @@ func (h *FeedHandler) GetFeed(w http.ResponseWriter, r *http.Request) {
 	if limitStr != "" {
 		if parsedLimit, err := strconv.Atoi(limitStr); err == nil && parsedLimit > 0 && parsedLimit <= 50 {
 			limit = parsedLimit
+		} else if err != nil {
+			slog.Warn("Invalid limit parameter", 
+				"limit", limitStr, 
+				"user_id", userID, 
+				"error", err)
+		} else {
+			slog.Warn("Limit parameter out of range", 
+				"limit", limitStr, 
+				"user_id", userID, 
+				"valid_range", "1-50")
 		}
 	}
 
@@ -58,18 +69,39 @@ func (h *FeedHandler) GetFeed(w http.ResponseWriter, r *http.Request) {
 	if offsetStr != "" {
 		if parsedOffset, err := strconv.Atoi(offsetStr); err == nil && parsedOffset >= 0 {
 			offset = parsedOffset
+		} else if err != nil {
+			slog.Warn("Invalid offset parameter", 
+				"offset", offsetStr, 
+				"user_id", userID, 
+				"error", err)
+		} else {
+			slog.Warn("Offset parameter out of range", 
+				"offset", offsetStr, 
+				"user_id", userID, 
+				"valid_range", ">=0")
 		}
 	}
 
 	// Get user feed
 	feed, err := h.articleService.GetUserFeed(userID, limit, offset)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		slog.Error("Failed to get user feed", 
+			"user_id", userID, 
+			"limit", limit, 
+			"offset", offset, 
+			"error", err)
+		http.Error(w, "Failed to load articles", http.StatusInternalServerError)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(feed)
+	if err := json.NewEncoder(w).Encode(feed); err != nil {
+		slog.Error("Failed to encode feed response", 
+			"user_id", userID, 
+			"error", err)
+		// Response already started, can't change status code
+		return
+	}
 }
 
 func (h *FeedHandler) SetupRoutes(mux *http.ServeMux, authMiddleware *middleware.AuthMiddleware) {
