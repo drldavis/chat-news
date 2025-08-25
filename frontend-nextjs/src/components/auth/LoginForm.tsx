@@ -184,7 +184,7 @@ export function LoginForm() {
           </Tabs>
 
           {error && (
-            <div className="mt-4 text-sm text-destructive text-center">
+            <div className="mt-4 text-sm text-red-600 text-center">
               {error}
             </div>
           )}
