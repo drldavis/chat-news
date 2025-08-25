@@ -20,24 +20,50 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID
 };
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
+// Only initialize Firebase on the client side and when config is available
+let app: any = null;
+let auth: any = null;
 
-// Providers
-export const googleProvider = new GoogleAuthProvider();
-export const githubProvider = new GithubAuthProvider();
+if (typeof window !== 'undefined' && firebaseConfig.apiKey) {
+  app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+}
 
-// Auth functions
-export const signInWithGoogle = () => signInWithPopup(auth, googleProvider);
-export const signInWithGithub = () => signInWithPopup(auth, githubProvider);
+export { auth };
 
-export const signInWithEmail = (email: string, password: string) =>
-  signInWithEmailAndPassword(auth, email, password);
+// Providers (only initialize on client side)
+let googleProvider: GoogleAuthProvider | null = null;
+let githubProvider: GithubAuthProvider | null = null;
 
-export const signUpWithEmail = (email: string, password: string) =>
-  createUserWithEmailAndPassword(auth, email, password);
+if (typeof window !== 'undefined') {
+  googleProvider = new GoogleAuthProvider();
+  githubProvider = new GithubAuthProvider();
+}
 
-export const signOutUser = () => signOut(auth);
+// Auth functions with null checks
+export const signInWithGoogle = () => {
+  if (!auth || !googleProvider) throw new Error('Firebase not initialized');
+  return signInWithPopup(auth, googleProvider);
+};
+
+export const signInWithGithub = () => {
+  if (!auth || !githubProvider) throw new Error('Firebase not initialized');
+  return signInWithPopup(auth, githubProvider);
+};
+
+export const signInWithEmail = (email: string, password: string) => {
+  if (!auth) throw new Error('Firebase not initialized');
+  return signInWithEmailAndPassword(auth, email, password);
+};
+
+export const signUpWithEmail = (email: string, password: string) => {
+  if (!auth) throw new Error('Firebase not initialized');
+  return createUserWithEmailAndPassword(auth, email, password);
+};
+
+export const signOutUser = () => {
+  if (!auth) throw new Error('Firebase not initialized');
+  return signOut(auth);
+};
 
 export { onAuthStateChanged, type User };

@@ -50,6 +50,12 @@ export function useAuthProvider() {
 
   // Listen for Firebase auth state changes
   useEffect(() => {
+    if (!auth) {
+      // Auth not initialized (SSR), set loading to false
+      setAuthState(prev => ({ ...prev, loading: false }));
+      return;
+    }
+
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
         try {
