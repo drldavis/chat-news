@@ -1,5 +1,6 @@
 {
   "port": "8080",
+  "environment": "dev",
   "db_host": "34.30.73.15:5432",
   "db_name": "chatnews",
   "db_username_secret": "db-username",

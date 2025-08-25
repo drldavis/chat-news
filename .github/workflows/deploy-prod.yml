@@ -141,8 +141,7 @@ jobs:
         with:
           path: frontend-nextjs/out
           key: frontend-build-${{ github.sha }}
-          restore-keys: |
-            frontend-build-
+          fail-on-cache-miss: true
 
       - name: Google Auth
         id: auth
@@ -172,6 +171,8 @@ jobs:
           tags: ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.SERVICE }}/${{ env.SERVICE }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          build-args: |
+            BUILDKIT_INLINE_CACHE=1
 
       - name: Install migrate CLI
         run: |
