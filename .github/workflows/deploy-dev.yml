@@ -62,27 +62,15 @@ jobs:
           workload_identity_provider: '${{ secrets.WIF_PROVIDER }}'
           service_account: '${{ secrets.WIF_SERVICE_ACCOUNT }}'
 
-      - name: Set up Google Cloud SDK
-        uses: google-github-actions/setup-gcloud@v2
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ~1.0
 
-      - name: Extract Firebase config from Terraform
+      - name: Extract Firebase config using existing script
         run: |
-          cd terraform/environments/dev
-          # Get Firebase config from Terraform outputs
-          FIREBASE_API_KEY=$(gcloud secrets versions access latest --secret="firebase-api-key")
-          FIREBASE_AUTH_DOMAIN=$(gcloud secrets versions access latest --secret="firebase-auth-domain")
-          FIREBASE_PROJECT_ID=$(gcloud secrets versions access latest --secret="firebase-project-id")
-          FIREBASE_MESSAGING_SENDER_ID=$(gcloud secrets versions access latest --secret="firebase-messaging-sender-id")
-          FIREBASE_APP_ID=$(gcloud secrets versions access latest --secret="firebase-app-id")
-          
-          # Create .env.local for build
-          cat > ../../../frontend-nextjs/.env.local << EOF
-          NEXT_PUBLIC_FIREBASE_API_KEY=${FIREBASE_API_KEY}
-          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=${FIREBASE_AUTH_DOMAIN}
-          NEXT_PUBLIC_FIREBASE_PROJECT_ID=${FIREBASE_PROJECT_ID}
-          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=${FIREBASE_MESSAGING_SENDER_ID}
-          NEXT_PUBLIC_FIREBASE_APP_ID=${FIREBASE_APP_ID}
-          EOF
+          chmod +x ./scripts/setup-frontend-env.sh
+          ./scripts/setup-frontend-env.sh dev
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
