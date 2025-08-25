@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { 
   getAuth, 
   signInWithPopup, 
@@ -8,7 +8,8 @@ import {
   GoogleAuthProvider,
   GithubAuthProvider,
   onAuthStateChanged,
-  User
+  User,
+  type Auth
 } from 'firebase/auth';
 
 const firebaseConfig = {
@@ -21,8 +22,8 @@ const firebaseConfig = {
 };
 
 // Only initialize Firebase on the client side and when config is available
-let app: any = null;
-let auth: any = null;
+let app: FirebaseApp | null = null;
+let auth: Auth | null = null;
 
 if (typeof window !== 'undefined' && firebaseConfig.apiKey) {
   app = initializeApp(firebaseConfig);
