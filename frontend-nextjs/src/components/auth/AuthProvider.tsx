@@ -4,7 +4,7 @@ import React from 'react';
 import { AuthContext, useAuth, useAuthProvider } from '@/hooks/useAuth';
 
 function AuthChecker({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, loading } = useAuth();
+  const { loading } = useAuth();
 
   // Show loading spinner while Firebase is initializing
   if (loading) {
