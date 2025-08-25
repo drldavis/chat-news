@@ -8,7 +8,7 @@ import (
 	"firebase.google.com/go/v4/auth"
 
 	"github.com/drldavis/chat-news/config"
-	"github.com/drldavis/chat-news/store"
+	"github.com/drldavis/chat-news/service"
 )
 
 type contextKey string
@@ -17,16 +17,16 @@ const UserIDKey contextKey = "user_id"
 
 
 type AuthMiddleware struct {
-	config     *config.Config
-	userStore  *store.UserStore
-	authClient *auth.Client
+	config      *config.Config
+	authClient  *auth.Client
+	userService *service.UserService
 }
 
-func NewAuthMiddleware(cfg *config.Config, userStore *store.UserStore, authClient *auth.Client) *AuthMiddleware {
+func NewAuthMiddleware(cfg *config.Config, authClient *auth.Client, userService *service.UserService) *AuthMiddleware {
 	return &AuthMiddleware{
-		config:     cfg,
-		userStore:  userStore,
-		authClient: authClient,
+		config:      cfg,
+		authClient:  authClient,
+		userService: userService,
 	}
 }
 
@@ -45,21 +45,16 @@ func (am *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 
 		token := strings.TrimPrefix(authHeader, "Bearer ")
 		
-		firebaseUserID, err := am.validateFirebaseToken(token)
+		firebaseUserID, email, err := am.validateFirebaseToken(token)
 		if err != nil {
 			http.Error(w, "Invalid token", http.StatusUnauthorized)
 			return
 		}
 
-		// Get the user from our database using Firebase ID
-		user, err := am.userStore.GetUserByFirebaseID(firebaseUserID)
+		// Get or create the user in our database
+		user, err := am.userService.GetOrCreateUser(firebaseUserID, email)
 		if err != nil {
-			http.Error(w, "Failed to get user", http.StatusInternalServerError)
-			return
-		}
-		
-		if user == nil {
-			http.Error(w, "User not found", http.StatusUnauthorized)
+			http.Error(w, "Failed to get or create user", http.StatusInternalServerError)
 			return
 		}
 
@@ -69,16 +64,22 @@ func (am *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 	})
 }
 
-func (am *AuthMiddleware) validateFirebaseToken(token string) (string, error) {
+func (am *AuthMiddleware) validateFirebaseToken(token string) (string, string, error) {
 	ctx := context.Background()
 	
 	// Verify the Firebase ID token
 	decodedToken, err := am.authClient.VerifyIDToken(ctx, token)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	
-	return decodedToken.UID, nil
+	// Extract email from Firebase token claims
+	email, ok := decodedToken.Claims["email"].(string)
+	if !ok {
+		email = "" // Email might not always be available
+	}
+	
+	return decodedToken.UID, email, nil
 }
 
 func GetUserIDFromContext(ctx context.Context) (string, bool) {

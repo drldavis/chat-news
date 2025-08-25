@@ -151,7 +151,7 @@ func main() {
 	}
 
 	// Initialize middleware
-	authMiddleware := middleware.NewAuthMiddleware(cfg, userStore, firebaseAuth)
+	authMiddleware := middleware.NewAuthMiddleware(cfg, firebaseAuth, userService)
 
 	// Set up routes
 	mux := http.NewServeMux()
