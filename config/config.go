@@ -19,9 +19,7 @@ type Config struct {
 	DBPasswordSecret string `json:"db_password_secret"`
 
 	// GCP/Firebase
-	GCPProjectID             string `json:"gcp_project_id"`
-	FirebaseAPIKeySecret     string `json:"firebase_api_key_secret"`
-	FirebaseAuthDomainSecret string `json:"firebase_auth_domain_secret"`
+	GCPProjectID string `json:"gcp_project_id"`
 
 	// External APIs
 	OpenAIAPIKeySecret string `json:"openai_api_key_secret"`

@@ -62,17 +62,10 @@ jobs:
           workload_identity_provider: '${{ secrets.WIF_PROVIDER }}'
           service_account: '${{ secrets.WIF_SERVICE_ACCOUNT }}'
 
-      - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: 1.6.0
-
       - name: Extract Firebase config using existing script
         run: |
           chmod +x ./scripts/setup-frontend-env.sh
           ./scripts/setup-frontend-env.sh dev
-        env:
-          GOOGLE_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
