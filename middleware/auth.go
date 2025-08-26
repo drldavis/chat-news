@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -34,11 +35,20 @@ func (am *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authHeader := r.Header.Get("Authorization")
 		if authHeader == "" {
+			slog.Warn("Missing authorization header", 
+				"method", r.Method, 
+				"path", r.URL.Path,
+				"remote_addr", r.RemoteAddr)
 			http.Error(w, "Authorization header required", http.StatusUnauthorized)
 			return
 		}
 
 		if !strings.HasPrefix(authHeader, "Bearer ") {
+			slog.Warn("Invalid authorization header format", 
+				"method", r.Method, 
+				"path", r.URL.Path,
+				"remote_addr", r.RemoteAddr,
+				"auth_header_prefix", authHeader[:min(len(authHeader), 20)])
 			http.Error(w, "Invalid authorization header format", http.StatusUnauthorized)
 			return
 		}
@@ -47,6 +57,11 @@ func (am *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 		
 		firebaseUserID, email, err := am.validateFirebaseToken(token)
 		if err != nil {
+			slog.Warn("Firebase token validation failed", 
+				"method", r.Method, 
+				"path", r.URL.Path,
+				"remote_addr", r.RemoteAddr,
+				"error", err)
 			http.Error(w, "Invalid token", http.StatusUnauthorized)
 			return
 		}
@@ -54,9 +69,24 @@ func (am *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 		// Get or create the user in our database
 		user, err := am.userService.GetOrCreateUser(firebaseUserID, email)
 		if err != nil {
+			slog.Error("Failed to get or create user", 
+				"firebase_user_id", firebaseUserID,
+				"email", email,
+				"method", r.Method, 
+				"path", r.URL.Path,
+				"remote_addr", r.RemoteAddr,
+				"error", err)
 			http.Error(w, "Failed to get or create user", http.StatusInternalServerError)
 			return
 		}
+
+		// Log successful authentication
+		slog.Info("User authenticated successfully", 
+			"user_id", user.ID,
+			"firebase_user_id", firebaseUserID,
+			"email", email,
+			"method", r.Method, 
+			"path", r.URL.Path)
 
 		// Store our database user ID in context
 		ctx := context.WithValue(r.Context(), UserIDKey, user.ID)
