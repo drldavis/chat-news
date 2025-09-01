@@ -29,6 +29,33 @@ kill %1
 lsof -ti:8080 | xargs kill -9
 ```
 
+## Push Changes Workflow
+
+```bash
+# 1. Ensure we're up to date with main
+git checkout main
+git pull origin main
+
+# 2. Create and switch to new feature branch
+git checkout -b feature/brief-description
+
+# 3. Stage all changes
+git add -A
+
+# 4. Commit with descriptive message
+git commit -m "Brief description of changes"
+
+# 5. Push branch to remote
+git push -u origin feature/brief-description
+
+# 6. Create pull request
+gh pr create --title "Brief description" --body "## Summary
+- Change 1
+- Change 2
+
+🤖 Generated with Claude Code"
+```
+
 ## Database Migrations
 
 Database migrations use the industry-standard `migrate` CLI tool for production safety:
