@@ -4,7 +4,7 @@
   "db_host": "34.30.73.15:5432",
   "db_name": "chatnews",
   "db_username_secret": "db-username",
-  "db_password_secret": "db-password",
+  "db_password_secret": "db-password-dev",
   "gcp_project_id": "chat-news-466102",
   "openai_api_key_secret": "openai-api-key",
   "jwt_secret_name": "jwt-secret",
