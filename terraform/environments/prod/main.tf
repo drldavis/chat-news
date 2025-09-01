@@ -53,6 +53,9 @@ module "app" {
   # Domain configuration
   domain_name = var.domain_name
   
+  # Cloud Scheduler configuration
+  ingestion_schedule = "0 */2 * * *"  # Every 2 hours for prod
+  
   # Resource labels
   labels = merge(var.labels, {
     environment = "prod"

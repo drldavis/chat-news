@@ -60,6 +60,9 @@ module "app" {
   # GitHub Actions CI/CD configuration
   github_repository = var.github_repository
 
+  # Cloud Scheduler configuration
+  ingestion_schedule = "0 0 * * 0"  # Weekly on Sunday at midnight for dev
+
   # Resource labels
   labels = merge(var.labels, {
     environment = "dev"

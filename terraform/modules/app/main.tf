@@ -451,11 +451,11 @@ resource "google_project_iam_member" "scheduler_run_invoker" {
   member  = "serviceAccount:${google_service_account.scheduler.email}"
 }
 
-# Cloud Scheduler job for hourly article ingestion
+# Cloud Scheduler job for article ingestion
 resource "google_cloud_scheduler_job" "article_ingestion" {
   name             = "chatnews-ingest-${var.environment}"
-  description      = "Hourly article ingestion from HackerNews"
-  schedule         = "0 * * * *"  # Every hour at minute 0
+  description      = "Article ingestion from HackerNews"
+  schedule         = var.ingestion_schedule
   time_zone        = "UTC"
   region           = var.region
   attempt_deadline = "300s"       # 5 minute timeout
