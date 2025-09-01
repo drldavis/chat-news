@@ -85,3 +85,10 @@ variable "github_repository" {
   type        = string
   default     = ""
 }
+
+# Cloud Scheduler configuration
+variable "ingestion_schedule" {
+  description = "Cron schedule for article ingestion"
+  type        = string
+  default     = "0 * * * *"  # Default to hourly
+}
