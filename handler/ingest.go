@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"google.golang.org/api/idtoken"
 	"google.golang.org/api/oauth2/v1"
 	"github.com/drldavis/chat-news/config"
 	"github.com/drldavis/chat-news/service"
@@ -82,31 +83,31 @@ func (h *IngestHandler) isValidSchedulerRequest(r *http.Request) bool {
 	return h.validateGoogleOIDCToken(r.Context(), token)
 }
 
-// validateGoogleOIDCToken validates a Google OIDC token using Google's tokeninfo service
-func (h *IngestHandler) validateGoogleOIDCToken(ctx context.Context, token string) bool {
-	// Use Google's OAuth2 tokeninfo service to validate the token
-	call := h.oauth2Service.Tokeninfo().AccessToken(token)
-	tokenInfo, err := call.Context(ctx).Do()
+// validateGoogleOIDCToken validates a Google OIDC token using Google's idtoken library
+func (h *IngestHandler) validateGoogleOIDCToken(ctx context.Context, tokenString string) bool {
+	// Validate the OIDC token using Google's library
+	payload, err := idtoken.Validate(ctx, tokenString, "")
 	if err != nil {
-		fmt.Printf("Token validation failed: %v\n", err)
+		fmt.Printf("OIDC token validation failed: %v\n", err)
 		return false
 	}
 
 	// Check if the token is issued by Google
-	if tokenInfo.Issuer != "https://accounts.google.com" {
-		fmt.Printf("Invalid issuer: %s\n", tokenInfo.Issuer)
+	if payload.Issuer != "https://accounts.google.com" {
+		fmt.Printf("Invalid issuer: %s\n", payload.Issuer)
+		return false
+	}
+
+	// Get email from claims
+	email, ok := payload.Claims["email"].(string)
+	if !ok {
+		fmt.Printf("No email claim found in token\n")
 		return false
 	}
 
 	// Check if the email matches our expected scheduler service account
-	if tokenInfo.Email != h.schedulerServiceEmail {
-		fmt.Printf("Invalid service account email: %s, expected: %s\n", tokenInfo.Email, h.schedulerServiceEmail)
-		return false
-	}
-
-	// Check if the token has not expired
-	if tokenInfo.ExpiresIn <= 0 {
-		fmt.Printf("Token has expired\n")
+	if email != h.schedulerServiceEmail {
+		fmt.Printf("Invalid service account email: %s, expected: %s\n", email, h.schedulerServiceEmail)
 		return false
 	}
 

@@ -56,7 +56,7 @@ export function FeedContainer() {
     );
   }
 
-  if (!displayData || !displayData.articles.length) {
+  if (!displayData || !displayData.articles || !displayData.articles.length) {
     return (
       <div className="container mx-auto px-4 py-8">
         <div className="text-center py-12">
