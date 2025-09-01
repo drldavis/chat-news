@@ -91,3 +91,26 @@ migrate -path migrations -database $DATABASE_URL version
 - when you run the server redirect logs to a file so that you can read them
 - When we start a new task, make sure we're not on main
 - use go's standard library structured logging
+
+## Frontend Configuration
+
+Frontend Firebase configuration is managed via Terraform and committed to the repository:
+
+**Workflow:**
+1. Make infrastructure changes with Terraform
+2. Run `terraform apply` (automatically generates frontend config via post-apply hook)  
+3. Commit the updated `frontend-nextjs/.env.local` file
+4. CI/CD uses the committed configuration (no secrets or external dependencies)
+
+**Manual generation:**
+```bash
+# If needed, manually generate frontend config:
+./scripts/setup-frontend-env.sh dev   # or 'prod'
+git add frontend-nextjs/.env.local
+git commit -m "Update frontend config from Terraform"
+```
+
+**Architecture:**
+- **Terraform** manages Firebase resources and generates configuration locally
+- **Frontend config** committed as `.env.local` (Firebase client config is public)
+- **CI/CD** has no dependencies on secrets or external services for frontend builds

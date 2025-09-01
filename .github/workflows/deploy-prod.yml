@@ -67,25 +67,10 @@ jobs:
   build-frontend:
     needs: test
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Google Auth
-        id: auth
-        uses: 'google-github-actions/auth@v2'
-        with:
-          token_format: 'access_token'
-          workload_identity_provider: '${{ secrets.WIF_PROVIDER }}'
-          service_account: '${{ secrets.WIF_SERVICE_ACCOUNT }}'
-
-      - name: Extract Firebase config using existing script
-        run: |
-          chmod +x ./scripts/setup-frontend-env.sh
-          ./scripts/setup-frontend-env.sh prod
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -97,6 +82,9 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
         working-directory: ./frontend-nextjs
+
+      - name: Set environment config
+        run: cp frontend-nextjs/.env.local.prod frontend-nextjs/.env.local
 
       - name: Build Next.js frontend
         run: npm run build
