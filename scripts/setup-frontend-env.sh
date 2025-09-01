@@ -28,11 +28,18 @@ echo "Getting Firebase configuration from GCP Secret Manager..."
 # Extract project ID from config
 PROJECT_ID=$(grep -o '"gcp_project_id": *"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4)
 
+# Verify project ID was extracted successfully
+if [ -z "$PROJECT_ID" ]; then
+    echo "Error: Could not extract project ID from config file: $CONFIG_FILE"
+    echo "Make sure the file contains a 'gcp_project_id' field"
+    exit 1
+fi
+
+echo "Using GCP project: $PROJECT_ID"
+
 # Firebase secret names (hardcoded since they're only used by frontend)
 API_KEY_SECRET="firebase-api-key"
 AUTH_DOMAIN_SECRET="firebase-auth-domain"
-APP_ID_SECRET="firebase-app-id"
-MESSAGING_SENDER_ID_SECRET="firebase-messaging-sender-id"
 
 # Function to get secret from Secret Manager
 get_secret() {
@@ -45,24 +52,19 @@ get_secret() {
 }
 
 # Get Firebase configuration from Secret Manager
+echo "Retrieving Firebase API key..."
 API_KEY=$(get_secret "$API_KEY_SECRET")
-AUTH_DOMAIN=$(get_secret "$AUTH_DOMAIN_SECRET")
-APP_ID=$(get_secret "$APP_ID_SECRET")
-MESSAGING_SENDER_ID=$(get_secret "$MESSAGING_SENDER_ID_SECRET")
+if [ -z "$API_KEY" ]; then
+    echo "Error: Could not retrieve secret '$API_KEY_SECRET' from project '$PROJECT_ID'"
+    echo "Make sure the secret exists and you have permission to access it"
+    exit 1
+fi
 
-# Check if we got the required values
-if [ -z "$PROJECT_ID" ] || [ -z "$API_KEY" ] || [ -z "$AUTH_DOMAIN" ]; then
-    echo "Error: Could not extract Firebase configuration from Secret Manager."
-    echo "This might mean:"
-    echo "1. You're not authenticated with GCP (run: gcloud auth login)"
-    echo "2. The Firebase secrets don't exist in Secret Manager"
-    echo "3. You don't have permission to access the secrets"
-    echo ""
-    echo "Required secrets in project $PROJECT_ID:"
-    echo "  - $API_KEY_SECRET"
-    echo "  - $AUTH_DOMAIN_SECRET"
-    echo "  - $APP_ID_SECRET (optional)"
-    echo "  - $MESSAGING_SENDER_ID_SECRET (optional)"
+echo "Retrieving Firebase auth domain..."
+AUTH_DOMAIN=$(get_secret "$AUTH_DOMAIN_SECRET")
+if [ -z "$AUTH_DOMAIN" ]; then
+    echo "Error: Could not retrieve secret '$AUTH_DOMAIN_SECRET' from project '$PROJECT_ID'"
+    echo "Make sure the secret exists and you have permission to access it"
     exit 1
 fi
 
@@ -86,8 +88,6 @@ cat > "$ENV_FILE" << EOF
 NEXT_PUBLIC_FIREBASE_API_KEY=$API_KEY
 NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=$AUTH_DOMAIN
 NEXT_PUBLIC_FIREBASE_PROJECT_ID=$PROJECT_ID
-NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=$MESSAGING_SENDER_ID
-NEXT_PUBLIC_FIREBASE_APP_ID=$APP_ID
 
 # API Configuration
 NEXT_PUBLIC_API_BASE_URL=$API_BASE_URL
