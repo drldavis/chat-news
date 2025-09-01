@@ -167,7 +167,8 @@ func main() {
 	ingestHandler.SetupRoutes(mux)
 	feedHandler.SetupRoutes(mux, authMiddleware)
 
-	wrapped := middleware.RecoverMiddleware(mux)
+	corsHandler := middleware.CORSMiddleware(mux)
+	wrapped := middleware.RecoverMiddleware(corsHandler)
 
 	// Use PORT environment variable if set (for Cloud Run), otherwise use config
 	port := cfg.Port
