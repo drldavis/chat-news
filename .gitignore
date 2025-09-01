@@ -12,14 +12,12 @@ server.log
 
 # Environment variables
 .env
-.env.local  # Generated during CI/CD, not committed
 .env.development.local
 .env.test.local
 .env.production.local
 
-# Environment-specific configs (committed)
-!.env.local.dev
-!.env.local.prod
+# Temporary .env.local file (generated during CI/CD, not committed)
+frontend-nextjs/.env.local
 
 # Node.js
 node_modules/
