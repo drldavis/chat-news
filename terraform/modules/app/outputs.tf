@@ -141,3 +141,9 @@ output "ingestion_schedule" {
   description = "The cron schedule for article ingestion"
   value       = google_cloud_scheduler_job.article_ingestion.schedule
 }
+
+output "frontend_config_updated" {
+  description = "Indicates that frontend configuration has been updated"
+  value       = "Frontend configuration updated in frontend-nextjs/.env.local for ${var.environment} environment"
+  depends_on  = [null_resource.update_frontend_config]
+}

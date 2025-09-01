@@ -12,10 +12,14 @@ server.log
 
 # Environment variables
 .env
-.env.local
+.env.local  # Generated during CI/CD, not committed
 .env.development.local
 .env.test.local
 .env.production.local
+
+# Environment-specific configs (committed)
+!.env.local.dev
+!.env.local.prod
 
 # Node.js
 node_modules/
