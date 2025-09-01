@@ -489,11 +489,13 @@ resource "google_cloud_scheduler_job" "article_ingestion" {
 
 # Automatically update frontend configuration when Firebase resources change
 resource "null_resource" "update_frontend_config" {
-  # Trigger when any Firebase configuration changes
+  # Trigger only when Firebase configuration actually changes
   triggers = {
-    firebase_api_key    = data.google_firebase_web_app_config.default.api_key
-    firebase_auth_domain = "${var.project_id}.firebaseapp.com"
-    environment         = var.environment
+    config_hash = sha256(join("", [
+      data.google_firebase_web_app_config.default.api_key,
+      "${var.project_id}.firebaseapp.com",
+      var.environment
+    ]))
   }
 
   # Run the frontend setup script after Terraform changes
