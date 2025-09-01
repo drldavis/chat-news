@@ -9,7 +9,7 @@ domain_name  = "dev.mychatnews.com"        # Dev subdomain
 
 # Database configuration
 db_name     = "chatnews"
-db_username = "app_user"
+db_username = "postgres"
 
 # Google OAuth (optional - leave empty to disable)
 # Get these from Google Cloud Console > APIs & Services > Credentials
