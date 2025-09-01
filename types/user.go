@@ -16,8 +16,8 @@ type User struct {
 }
 
 type CreateUserRequest struct {
-	FirebaseUserID string `json:"firebase_user_id"`
-	Email          string `json:"email"`
+	FirebaseUserID string `json:"firebase_user_id" db:"firebase_user_id"`
+	Email          string `json:"email" db:"email"`
 }
 
 type UpdatePreferencesRequest struct {
