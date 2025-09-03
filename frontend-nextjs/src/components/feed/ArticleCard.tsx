@@ -67,7 +67,7 @@ export function ArticleCard({ article }: ArticleCardProps) {
             </div>
           </div>
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             asChild
             className="shrink-0"

@@ -4,11 +4,11 @@ import React, { useState } from 'react';
 import { useTheme, themes, type ThemeName } from '@/contexts/ThemeContext';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Palette, Check, Sun, Moon } from 'lucide-react';
+import { Palette, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function ThemeSwitcher() {
-  const { currentTheme, setTheme, isDarkMode, toggleDarkMode } = useTheme();
+  const { currentTheme, setTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
 
   const handleThemeChange = (themeName: ThemeName) => {
@@ -33,19 +33,6 @@ export function ThemeSwitcher() {
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h4 className="font-medium text-sm">Choose a theme</h4>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={toggleDarkMode}
-              className="h-8 w-8 p-0"
-              aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-            >
-              {isDarkMode ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
-            </Button>
           </div>
           <div className="grid grid-cols-1 gap-2">
             {Object.values(themes).map((theme) => (
@@ -89,12 +76,6 @@ export function ThemeSwitcher() {
                 )}
               </button>
             ))}
-          </div>
-          
-          {/* Special badge for fun themes */}
-          <div className="text-xs text-muted-foreground text-center pt-2 border-t">
-            Try <span className="font-medium">Neon Cyberpunk</span> for glow effects or{' '}
-            <span className="font-medium">High Contrast</span> for bold shadows!
           </div>
         </div>
       </PopoverContent>
