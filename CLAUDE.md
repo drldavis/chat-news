@@ -141,3 +141,4 @@ git commit -m "Update frontend config from Terraform"
 - **Terraform** manages Firebase resources and generates configuration locally
 - **Frontend config** committed as `.env.local` (Firebase client config is public)
 - **CI/CD** has no dependencies on secrets or external services for frontend builds
+- when starting a new step make sure to pull main then create a new branch off of it

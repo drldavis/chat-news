@@ -5,6 +5,7 @@ go 1.24.4
 require (
 	cloud.google.com/go/secretmanager v1.15.0
 	firebase.google.com/go/v4 v4.17.0
+	github.com/gorilla/websocket v1.5.3
 	github.com/jmoiron/sqlx v1.4.0
 	github.com/lib/pq v1.10.9
 	google.golang.org/api v0.246.0

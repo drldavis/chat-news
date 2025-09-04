@@ -135,6 +135,7 @@ func main() {
 	
 	ingestHandler := handler.NewIngestHandler(articleService, schedulerServiceEmail, oauth2Service, cfg)
 	feedHandler := handler.NewFeedHandler(articleService, cfg)
+	chatHandler := handler.NewChatHandler()
 
 	// Initialize Firebase
 	firebaseConf := &firebase.Config{
@@ -166,6 +167,7 @@ func main() {
 	userHandler.SetupRoutes(mux, authMiddleware)
 	ingestHandler.SetupRoutes(mux)
 	feedHandler.SetupRoutes(mux, authMiddleware)
+	chatHandler.SetupRoutes(mux, authMiddleware)
 
 	corsHandler := middleware.CORSMiddleware(mux)
 	wrapped := middleware.RecoverMiddleware(corsHandler)
