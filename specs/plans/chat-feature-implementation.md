@@ -14,8 +14,9 @@ Do not proceed to the next step until the previous PR has been reviewed and merg
 
 | Step | Description | Status | PR Link | Merged Date |
 |------|-------------|--------|---------|-------------|
-| 1 | Create Chat Handler (`handler/chat.go`) | ⏳ Pending | - | - |
-| 2 | Extend Chat Service (`service/chat.go`) | ⏳ Pending | - | - |
+| 1 | Create Chat Handler (`handler/chat.go`) | ✅ Complete | [#40](https://github.com/drldavis/chat-news/pull/40) | 2025-09-04 |
+| 2 | Extend Chat Service (`service/chat.go`) | 🚧 In Progress | - | - |
+| 2.1 | Production Readiness Fixes | ⏳ Pending | - | - |
 | 3 | Extend Chat Store (`store/chat.go`) | ⏳ Pending | - | - |
 | 4 | Update Dependencies & Main Registration | ⏳ Pending | - | - |
 | 5 | Create Chat Components | ⏳ Pending | - | - |
@@ -117,6 +118,20 @@ Do not proceed to the next step until the previous PR has been reviewed and merg
 **Frontend State**: Use custom WebSocket hook with React Context
 **Error Handling**: Circuit breaker pattern for OpenAI API failures
 **Content Access Strategy**: Use GPT's built-in web search instead of storing full article content
+**Connection Management**: 30-minute inactivity timer to close idle WebSocket connections and prevent resource leaks
+**Response Protocol**: Single response message for simplicity (streaming can be added later if needed)
+
+## Production Readiness Fixes (Step 2.1)
+
+**Critical Issues Identified:**
+1. **Race Condition**: WebSocket activity tracking uses shared pointer without synchronization
+2. **Resource Leak**: Rate limiter cleanup goroutine has no shutdown mechanism
+3. **Security**: CORS CheckOrigin allows all origins (development setting)
+
+**Fixes:**
+1. **Fix Race Condition**: Replace pointer sharing with atomic operations for thread-safe activity tracking
+2. **Fix Rate Limiter Lifecycle**: Add proper shutdown mechanism to prevent goroutine accumulation
+3. **Fix CORS Security**: Implement proper origin checking for production deployment
 
 ## GPT Web Search Prompt Strategy
 
@@ -185,21 +200,12 @@ Please read the article at the provided URL and then provide a helpful response.
   "article_url": "https://..."
 }
 
-// Streaming response chunks
+// Complete response (streaming can be added later if needed)
 {
-  "type": "response_start",
-  "message_id": "msg_001"
-}
-
-{
-  "type": "response_chunk",
-  "message_id": "msg_001", 
-  "content": "Based on the article, "
-}
-
-{
-  "type": "response_end",
-  "message_id": "msg_001"
+  "type": "response",
+  "message_id": "msg_001",
+  "message": "Based on the article, the main implications are...",
+  "previous_response_id": "openai_response_123"
 }
 
 // Error handling

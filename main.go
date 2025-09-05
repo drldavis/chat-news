@@ -109,6 +109,7 @@ func main() {
 	// Initialize stores
 	userStore := store.NewUserStore(db)
 	articleStore := store.NewArticleStore(db)
+	chatStore := store.NewChatStore(db)
 
 	// Initialize external API clients
 	hackerNewsClient := connection.NewHackerNewsClient()
@@ -118,6 +119,7 @@ func main() {
 	healthService := service.NewHealthService()
 	userService := service.NewUserService(userStore)
 	articleService := service.NewArticleService(articleStore, userStore, hackerNewsClient, openaiClient)
+	chatService := service.NewChatService(chatStore, articleStore, openaiClient)
 
 	// Initialize OAuth2 service for token validation
 	oauth2Service, err := oauth2.NewService(ctx)
@@ -135,7 +137,7 @@ func main() {
 	
 	ingestHandler := handler.NewIngestHandler(articleService, schedulerServiceEmail, oauth2Service, cfg)
 	feedHandler := handler.NewFeedHandler(articleService, cfg)
-	chatHandler := handler.NewChatHandler()
+	chatHandler := handler.NewChatHandler(chatService)
 
 	// Initialize Firebase
 	firebaseConf := &firebase.Config{

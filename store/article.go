@@ -28,6 +28,27 @@ func vectorToString(vector types.Vector) string {
 	return "[" + strings.Join(strs, ",") + "]"
 }
 
+// GetByID gets an article by its internal ID
+func (s *ArticleStore) GetByID(id string) (*types.Article, error) {
+	var article types.Article
+	query := `
+		SELECT id, external_id, title, url, content, summary, analysis, score, author, 
+		       published_at, created_at, updated_at, content_vector, analysis_vector
+		FROM articles 
+		WHERE id = $1
+	`
+	
+	err := s.db.Get(&article, query, id)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("article not found")
+		}
+		return nil, fmt.Errorf("failed to get article by id %s: %w", id, err)
+	}
+	
+	return &article, nil
+}
+
 // GetByExternalID gets an article by its external ID (e.g., HackerNews ID)
 func (s *ArticleStore) GetByExternalID(externalID string) (*types.Article, error) {
 	var article types.Article
