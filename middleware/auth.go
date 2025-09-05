@@ -33,6 +33,16 @@ func NewAuthMiddleware(cfg *config.Config, authClient *auth.Client, userService 
 
 func (am *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Local development bypass for testing
+		if am.config.Local {
+			slog.Info("Local mode: bypassing authentication", 
+				"method", r.Method, 
+				"path", r.URL.Path)
+			ctx := context.WithValue(r.Context(), UserIDKey, "test-user-123")
+			next.ServeHTTP(w, r.WithContext(ctx))
+			return
+		}
+
 		authHeader := r.Header.Get("Authorization")
 		if authHeader == "" {
 			slog.Warn("Missing authorization header", 
