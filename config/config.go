@@ -8,9 +8,10 @@ import (
 
 type Config struct {
 	// Server
-	Port        string `json:"port"`
-	Local       bool   `json:"local"`
-	Environment string `json:"environment"`
+	Port           string   `json:"port"`
+	Local          bool     `json:"local"`
+	Environment    string   `json:"environment"`
+	AllowedOrigins []string `json:"allowed_origins"`
 
 	// Database
 	DBHost           string `json:"db_host"`
@@ -77,4 +78,9 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("jwt_secret_name is required")
 	}
 	return nil
+}
+
+// GetCORSConfig returns a CORSConfig instance from this config
+func (c *Config) GetCORSConfig() *CORSConfig {
+	return NewCORSConfig(c.AllowedOrigins)
 }
