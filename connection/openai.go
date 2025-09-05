@@ -238,6 +238,36 @@ Generate only the summary text, no additional formatting.`, title, content, anal
 	return c.makeChatRequest(req)
 }
 
+// GenerateResponseResult contains both the content and response ID
+type GenerateResponseResult struct {
+	Content    string
+	ResponseID string
+}
+
+// GenerateResponse generates a chat response using OpenAI's web search capabilities
+func (c *OpenAIClient) GenerateResponse(prompt string) (*GenerateResponseResult, error) {
+	// Use the Responses API with web search for chat functionality
+	req := OpenAIResponsesRequest{
+		Model: "gpt-4o-mini",
+		Input: prompt,
+		Tools: []ResponsesTool{
+			{
+				Type: "web_search_preview",
+			},
+		},
+	}
+
+	content, responseID, err := c.makeResponsesRequestWithID(req)
+	if err != nil {
+		return nil, err
+	}
+	
+	return &GenerateResponseResult{
+		Content:    content,
+		ResponseID: responseID,
+	}, nil
+}
+
 // ExtractWebContent extracts content from a web URL using OpenAI's web search tool
 func (c *OpenAIClient) ExtractWebContent(url string) (string, error) {
 	prompt := fmt.Sprintf(`Please extract the main content from this URL: %s
@@ -301,6 +331,55 @@ func (c *OpenAIClient) makeChatRequest(req OpenAIChatRequest) (string, error) {
 	}
 
 	return chatResp.Choices[0].Message.Content, nil
+}
+
+// makeResponsesRequestWithID makes a responses API request and returns the content and response ID
+func (c *OpenAIClient) makeResponsesRequestWithID(req OpenAIResponsesRequest) (string, string, error) {
+	reqBody, err := json.Marshal(req)
+	if err != nil {
+		return "", "", fmt.Errorf("failed to marshal request: %w", err)
+	}
+
+	httpReq, err := http.NewRequest("POST", fmt.Sprintf("%s/responses", c.baseURL), bytes.NewBuffer(reqBody))
+	if err != nil {
+		return "", "", fmt.Errorf("failed to create request: %w", err)
+	}
+
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Authorization", fmt.Sprintf("Bearer %s", c.apiKey))
+
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return "", "", fmt.Errorf("failed to make request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		// Read the error response body for debugging
+		var errorBody bytes.Buffer
+		errorBody.ReadFrom(resp.Body)
+		return "", "", fmt.Errorf("API returned status %d: %s", resp.StatusCode, errorBody.String())
+	}
+
+	var responsesResp OpenAIResponsesResponse
+	if err := json.NewDecoder(resp.Body).Decode(&responsesResp); err != nil {
+		return "", "", fmt.Errorf("failed to decode response: %w", err)
+	}
+
+	// Extract content from message output items
+	var content string
+	for _, output := range responsesResp.Output {
+		if output.Type == "message" && len(output.Content) > 0 {
+			content = output.Content[0].Text
+			break
+		}
+	}
+
+	if content == "" {
+		return "", "", fmt.Errorf("no content found in message output")
+	}
+
+	return content, responsesResp.ID, nil
 }
 
 // makeResponsesRequest makes a responses API request and returns the content

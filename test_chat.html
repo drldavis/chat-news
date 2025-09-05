@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Chat Test</title>
+</head>
+<body>
+    <div id="output" style="height: 400px; overflow-y: scroll; border: 1px solid #ccc; padding: 10px;"></div>
+    <input type="text" id="messageInput" placeholder="Enter your message" style="width: 300px;">
+    <button onclick="sendMessage()">Send</button>
+    <button onclick="getHistory()">Get History</button>
+
+    <script>
+        const output = document.getElementById('output');
+        const messageInput = document.getElementById('messageInput');
+        
+        // Connect to WebSocket
+        const ws = new WebSocket('ws://localhost:8080/ws/chat/b4545fa7-21bd-4326-8def-15fa5277fba2');
+        
+        let previousResponseId = '';
+        
+        function log(message) {
+            output.innerHTML += '<p>' + new Date().toLocaleTimeString() + ': ' + message + '</p>';
+            output.scrollTop = output.scrollHeight;
+        }
+        
+        ws.onopen = function(event) {
+            log('<strong>Connected to WebSocket</strong>');
+            // Send join message
+            ws.send(JSON.stringify({type: 'join'}));
+        };
+        
+        ws.onmessage = function(event) {
+            const data = JSON.parse(event.data);
+            
+            // Handle structured history display
+            if (data.type === 'history' && data.history) {
+                log('<strong>Chat History (' + data.history.length + ' messages):</strong>');
+                if (data.history.length === 0) {
+                    log('No previous messages in this conversation.');
+                } else {
+                    data.history.forEach(msg => {
+                        const sender = msg.role === 'user' ? 'You' : 'AI';
+                        const timestamp = new Date(msg.created_at).toLocaleString();
+                        log(`<strong>${sender}</strong> (${timestamp}): ${msg.content}`);
+                    });
+                }
+            } else {
+                log('<strong>Received:</strong> ' + JSON.stringify(data, null, 2));
+            }
+            
+            // Store previous_response_id from response messages for future context
+            if (data.type === 'response' && data.previous_response_id) {
+                previousResponseId = data.previous_response_id;
+                log('<em>Stored response ID: ' + previousResponseId + '</em>');
+            }
+        };
+        
+        ws.onerror = function(error) {
+            log('<strong>WebSocket error:</strong> ' + error);
+        };
+        
+        ws.onclose = function(event) {
+            log('<strong>WebSocket closed</strong>');
+        };
+        
+        function sendMessage() {
+            const message = messageInput.value;
+            if (message) {
+                const payload = {
+                    type: 'question',
+                    message: message,
+                    previous_response_id: previousResponseId || undefined
+                };
+                ws.send(JSON.stringify(payload));
+                log('<strong>Sent:</strong> ' + JSON.stringify(payload, null, 2));
+                messageInput.value = '';
+            }
+        }
+        
+        function getHistory() {
+            ws.send(JSON.stringify({type: 'get_history'}));
+            log('<strong>Sent:</strong> get_history request');
+        }
+        
+        messageInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+</html>

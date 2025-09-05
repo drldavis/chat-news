@@ -1,23 +1,27 @@
 package handler
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/drldavis/chat-news/middleware"
+	"github.com/drldavis/chat-news/service"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 )
 
 // ChatHandler handles WebSocket connections for article discussions
 type ChatHandler struct {
-	upgrader websocket.Upgrader
+	upgrader    websocket.Upgrader
+	chatService *service.ChatService
 }
 
 // NewChatHandler creates a new chat handler
-func NewChatHandler() *ChatHandler {
+func NewChatHandler(chatService *service.ChatService) *ChatHandler {
 	upgrader := websocket.Upgrader{
 		ReadBufferSize:  1024,
 		WriteBufferSize: 1024,
@@ -28,17 +32,27 @@ func NewChatHandler() *ChatHandler {
 	}
 
 	return &ChatHandler{
-		upgrader: upgrader,
+		upgrader:    upgrader,
+		chatService: chatService,
 	}
 }
 
 // ChatMessage represents all WebSocket messages (bidirectional)
 type ChatMessage struct {
-	Type               string `json:"type"`
-	UserID             string `json:"user_id,omitempty"`
-	MessageID          string `json:"message_id,omitempty"`
-	PreviousResponseID string `json:"previous_response_id,omitempty"` // OpenAI response ID for conversation context
-	Message            string `json:"message,omitempty"`
+	Type               string               `json:"type"`
+	UserID             string               `json:"user_id,omitempty"`
+	MessageID          string               `json:"message_id,omitempty"`
+	PreviousResponseID string               `json:"previous_response_id,omitempty"` // OpenAI response ID for conversation context
+	Message            string               `json:"message,omitempty"`
+	History            []ChatHistoryMessage `json:"history,omitempty"` // For structured history responses
+}
+
+// ChatHistoryMessage represents a single message in chat history
+type ChatHistoryMessage struct {
+	ID        string    `json:"id"`
+	Role      string    `json:"role"` // 'user' or 'assistant'
+	Content   string    `json:"content"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // HandleWebSocket upgrades HTTP connection to WebSocket for chat
@@ -55,7 +69,7 @@ func (h *ChatHandler) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 	// Validate article ID format (UUID)
 	_, err := uuid.Parse(articleID)
 	if err != nil {
-		http.Error(w, "Invalid article ID format", http.StatusBadRequest)
+		http.Error(w, fmt.Sprintf("Invalid article ID format: %s must be a valid UUID", articleID), http.StatusBadRequest)
 		return
 	}
 
@@ -102,6 +116,33 @@ func (h *ChatHandler) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 // handleMessages processes incoming WebSocket messages
 func (h *ChatHandler) handleMessages(conn *websocket.Conn, userID, articleID string) {
+	// Track last activity for idle connection cleanup
+	lastActivity := &time.Time{}
+	*lastActivity = time.Now()
+
+	// Start inactivity cleanup goroutine
+	done := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(5 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				if time.Since(*lastActivity) > 30*time.Minute {
+					slog.Info("Closing idle WebSocket connection",
+						"user_id", userID,
+						"article_id", articleID,
+						"idle_duration", time.Since(*lastActivity))
+					conn.Close()
+					return
+				}
+			case <-done:
+				return
+			}
+		}
+	}()
+	defer close(done)
+
 	for {
 		var msg ChatMessage
 		err := conn.ReadJSON(&msg)
@@ -139,6 +180,11 @@ func (h *ChatHandler) handleMessages(conn *websocket.Conn, userID, articleID str
 			"article_id", articleID,
 			"message_type", msg.Type)
 
+		// Update activity timestamp for interactive messages
+		if msg.Type == "question" || msg.Type == "get_history" {
+			*lastActivity = time.Now()
+		}
+
 		// Handle different message types
 		switch msg.Type {
 		case "join":
@@ -161,55 +207,78 @@ func (h *ChatHandler) handleJoinMessage(conn *websocket.Conn, userID, articleID 
 
 // handleQuestionMessage processes user questions
 func (h *ChatHandler) handleQuestionMessage(conn *websocket.Conn, userID, articleID string, msg ChatMessage) {
-	// OpenAI streaming integration will be implemented in Step 2 with service layer
-	// TODO Step 2: Generate message_id server-side (using uuid.New()) instead of requiring client to provide it
-	// TODO Step 2: Use previous_response_id to chain OpenAI responses for conversation context
-	// TODO Step 2: Store OpenAI response.id and return it to client for future context
-	// This mock response demonstrates the streaming protocol
+	// Generate message ID server-side
+	messageID := uuid.New().String()
 
-	// Send response start
-	startResponse := ChatMessage{
-		Type:      "response_start",
-		MessageID: msg.MessageID,
-	}
-	if err := conn.WriteJSON(startResponse); err != nil {
-		slog.Error("Failed to send response start", "error", err)
+	// Process chat message using service layer
+	ctx := context.Background()
+	response, err := h.chatService.ProcessChatMessage(ctx, userID, articleID, msg.Message, msg.PreviousResponseID)
+	if err != nil {
+		slog.Error("Failed to process chat message",
+			"user_id", userID,
+			"article_id", articleID,
+			"error", err)
+
+		// Send error response
+		errorResponse := ChatMessage{
+			Type:      "error",
+			MessageID: messageID,
+			Message:   fmt.Sprintf("Failed to process message: %v", err),
+		}
+		conn.WriteJSON(errorResponse)
 		return
 	}
 
-	// Send mock response chunk - demonstrates streaming protocol
-	chunkResponse := ChatMessage{
-		Type:      "response_chunk",
-		MessageID: msg.MessageID,
-		Message:   fmt.Sprintf("Mock response to: %s (OpenAI integration in Step 2)", msg.Message),
+	// Send complete response
+	chatResponse := ChatMessage{
+		Type:               "response",
+		MessageID:          messageID,
+		Message:            response.Content,
+		PreviousResponseID: response.ResponseID, // Send back the OpenAI response ID for future requests
 	}
-	if err := conn.WriteJSON(chunkResponse); err != nil {
-		slog.Error("Failed to send response chunk", "error", err)
-		return
-	}
-
-	// Send response end
-	endResponse := ChatMessage{
-		Type:      "response_end",
-		MessageID: msg.MessageID,
-	}
-	if err := conn.WriteJSON(endResponse); err != nil {
-		slog.Error("Failed to send response end", "error", err)
+	if err := conn.WriteJSON(chatResponse); err != nil {
+		slog.Error("Failed to send chat response", "error", err)
 		return
 	}
 }
 
 // handleHistoryMessage processes chat history requests
 func (h *ChatHandler) handleHistoryMessage(conn *websocket.Conn, userID, articleID string, msg ChatMessage) {
-	// Chat history retrieval will be implemented in Step 2 with service layer
 	slog.Info("Chat history requested",
 		"user_id", userID,
 		"article_id", articleID)
 
-	// For now, send empty history response
+	// Retrieve chat history using service layer
+	history, err := h.chatService.GetChatHistory(userID, articleID)
+	if err != nil {
+		slog.Error("Failed to get chat history",
+			"user_id", userID,
+			"article_id", articleID,
+			"error", err)
+
+		// Send error response
+		errorResponse := ChatMessage{
+			Type:    "error",
+			Message: fmt.Sprintf("Failed to retrieve chat history: %v", err),
+		}
+		conn.WriteJSON(errorResponse)
+		return
+	}
+
+	// Convert database messages to structured history format
+	historyMessages := make([]ChatHistoryMessage, len(history))
+	for i, msg := range history {
+		historyMessages[i] = ChatHistoryMessage{
+			ID:        msg.ID,
+			Role:      msg.Role,
+			Content:   msg.Content,
+			CreatedAt: msg.CreatedAt,
+		}
+	}
+
 	historyResponse := ChatMessage{
 		Type:    "history",
-		Message: "Chat history will be available after service integration (Step 2)",
+		History: historyMessages,
 	}
 
 	if err := conn.WriteJSON(historyResponse); err != nil {
@@ -241,10 +310,6 @@ func (h *ChatHandler) validateChatMessage(msg ChatMessage) error {
 	case "question":
 		if strings.TrimSpace(msg.Message) == "" {
 			return fmt.Errorf("question message cannot be empty")
-		}
-		// TODO Step 2: Remove this validation when we generate message_id server-side
-		if msg.MessageID == "" {
-			return fmt.Errorf("message ID is required for questions")
 		}
 	case "get_history":
 		// History request doesn't need additional validation
