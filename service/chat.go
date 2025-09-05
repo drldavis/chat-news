@@ -39,12 +39,14 @@ func NewChatService(
 type ChatRateLimiter struct {
 	userRequests map[string][]time.Time
 	mu           sync.RWMutex
+	shutdown     chan struct{}
 }
 
 // NewChatRateLimiter creates a new rate limiter
 func NewChatRateLimiter() *ChatRateLimiter {
 	limiter := &ChatRateLimiter{
 		userRequests: make(map[string][]time.Time),
+		shutdown:     make(chan struct{}),
 	}
 
 	// Start cleanup goroutine to prevent memory leaks
@@ -89,27 +91,38 @@ func (rl *ChatRateLimiter) cleanup() {
 	ticker := time.NewTicker(15 * time.Minute)
 	defer ticker.Stop()
 
-	for range ticker.C {
-		rl.mu.Lock()
-		now := time.Now()
-		hourAgo := now.Add(-time.Hour)
+	for {
+		select {
+		case <-ticker.C:
+			rl.mu.Lock()
+			now := time.Now()
+			hourAgo := now.Add(-time.Hour)
 
-		for userID, requests := range rl.userRequests {
-			validRequests := make([]time.Time, 0, len(requests))
-			for _, reqTime := range requests {
-				if reqTime.After(hourAgo) {
-					validRequests = append(validRequests, reqTime)
+			for userID, requests := range rl.userRequests {
+				validRequests := make([]time.Time, 0, len(requests))
+				for _, reqTime := range requests {
+					if reqTime.After(hourAgo) {
+						validRequests = append(validRequests, reqTime)
+					}
+				}
+
+				if len(validRequests) == 0 {
+					delete(rl.userRequests, userID)
+				} else {
+					rl.userRequests[userID] = validRequests
 				}
 			}
+			rl.mu.Unlock()
 
-			if len(validRequests) == 0 {
-				delete(rl.userRequests, userID)
-			} else {
-				rl.userRequests[userID] = validRequests
-			}
+		case <-rl.shutdown:
+			return
 		}
-		rl.mu.Unlock()
 	}
+}
+
+// Shutdown gracefully shuts down the rate limiter cleanup goroutine
+func (rl *ChatRateLimiter) Shutdown() {
+	close(rl.shutdown)
 }
 
 // ProcessChatMessage handles a user question and generates an AI response
@@ -220,4 +233,9 @@ Please read the article at the provided URL and then provide a helpful response.
 // GetChatHistory retrieves chat history for an article
 func (s *ChatService) GetChatHistory(userID, articleID string) ([]*types.ChatMessage, error) {
 	return s.chatStore.GetMessagesByArticleAndUser(articleID, userID)
+}
+
+// Shutdown gracefully shuts down the chat service resources
+func (s *ChatService) Shutdown() {
+	s.rateLimiter.Shutdown()
 }

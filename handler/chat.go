@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/drldavis/chat-news/middleware"
@@ -22,19 +23,17 @@ type ChatHandler struct {
 
 // NewChatHandler creates a new chat handler
 func NewChatHandler(chatService *service.ChatService) *ChatHandler {
-	upgrader := websocket.Upgrader{
-		ReadBufferSize:  1024,
-		WriteBufferSize: 1024,
-		CheckOrigin: func(r *http.Request) bool {
-			// TODO: Implement proper origin checking for production
-			return true
-		},
-	}
-
-	return &ChatHandler{
-		upgrader:    upgrader,
+	h := &ChatHandler{
 		chatService: chatService,
 	}
+
+	h.upgrader = websocket.Upgrader{
+		ReadBufferSize:  1024,
+		WriteBufferSize: 1024,
+		CheckOrigin:     h.checkOrigin,
+	}
+
+	return h
 }
 
 // ChatMessage represents all WebSocket messages (bidirectional)
@@ -116,9 +115,9 @@ func (h *ChatHandler) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 // handleMessages processes incoming WebSocket messages
 func (h *ChatHandler) handleMessages(conn *websocket.Conn, userID, articleID string) {
-	// Track last activity for idle connection cleanup
-	lastActivity := &time.Time{}
-	*lastActivity = time.Now()
+	// Track last activity for idle connection cleanup using atomic operations
+	var lastActivityNanos int64
+	atomic.StoreInt64(&lastActivityNanos, time.Now().UnixNano())
 
 	// Start inactivity cleanup goroutine
 	done := make(chan struct{})
@@ -128,11 +127,13 @@ func (h *ChatHandler) handleMessages(conn *websocket.Conn, userID, articleID str
 		for {
 			select {
 			case <-ticker.C:
-				if time.Since(*lastActivity) > 30*time.Minute {
+				lastActivity := time.Unix(0, atomic.LoadInt64(&lastActivityNanos))
+				idleDuration := time.Since(lastActivity)
+				if idleDuration > 30*time.Minute {
 					slog.Info("Closing idle WebSocket connection",
 						"user_id", userID,
 						"article_id", articleID,
-						"idle_duration", time.Since(*lastActivity))
+						"idle_duration", idleDuration)
 					conn.Close()
 					return
 				}
@@ -180,9 +181,9 @@ func (h *ChatHandler) handleMessages(conn *websocket.Conn, userID, articleID str
 			"article_id", articleID,
 			"message_type", msg.Type)
 
-		// Update activity timestamp for interactive messages
+		// Update activity timestamp for interactive messages using atomic operations
 		if msg.Type == "question" || msg.Type == "get_history" {
-			*lastActivity = time.Now()
+			atomic.StoreInt64(&lastActivityNanos, time.Now().UnixNano())
 		}
 
 		// Handle different message types
@@ -324,4 +325,33 @@ func (h *ChatHandler) validateChatMessage(msg ChatMessage) error {
 func (h *ChatHandler) SetupRoutes(mux *http.ServeMux, authMiddleware *middleware.AuthMiddleware) {
 	// WebSocket endpoint requires authentication
 	mux.Handle("/ws/chat/", authMiddleware.RequireAuth(http.HandlerFunc(h.HandleWebSocket)))
+}
+
+// checkOrigin validates WebSocket connection origins for security
+func (h *ChatHandler) checkOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	
+	// Allow requests with no origin (same-origin requests)
+	if origin == "" {
+		return true
+	}
+
+	// TODO: Replace with environment-specific allowed origins
+	allowedOrigins := []string{
+		"http://localhost:3000",    // Next.js dev server
+		"http://localhost:8080",    // Local testing
+		"https://your-domain.com",  // Production domain - replace with actual domain
+	}
+
+	for _, allowedOrigin := range allowedOrigins {
+		if origin == allowedOrigin {
+			return true
+		}
+	}
+
+	slog.Warn("WebSocket connection blocked: invalid origin",
+		"origin", origin,
+		"allowed_origins", allowedOrigins)
+
+	return false
 }
