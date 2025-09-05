@@ -127,18 +127,6 @@ func main() {
 		panic(fmt.Sprintf("Failed to create OAuth2 service: %v", err))
 	}
 
-	// Initialize handlers
-	healthHandler := handler.NewHealthHandler(healthService)
-	authHandler := handler.NewAuthHandler(userService)
-	userHandler := handler.NewUserHandler(userService)
-	// Construct scheduler service account email from project and environment
-	// Format: chatnews-scheduler-{environment}@{project-id}.iam.gserviceaccount.com
-	schedulerServiceEmail := fmt.Sprintf("chatnews-scheduler-%s@%s.iam.gserviceaccount.com", cfg.Environment, cfg.GCPProjectID)
-	
-	ingestHandler := handler.NewIngestHandler(articleService, schedulerServiceEmail, oauth2Service, cfg)
-	feedHandler := handler.NewFeedHandler(articleService, cfg)
-	chatHandler := handler.NewChatHandler(chatService)
-
 	// Initialize Firebase
 	firebaseConf := &firebase.Config{
 		ProjectID: cfg.GCPProjectID,
@@ -152,6 +140,21 @@ func main() {
 	if err != nil {
 		panic(fmt.Sprintf("Failed to initialize Firebase auth: %v", err))
 	}
+
+	// Initialize CORS configuration
+	corsConfig := cfg.GetCORSConfig()
+
+	// Initialize handlers
+	healthHandler := handler.NewHealthHandler(healthService)
+	authHandler := handler.NewAuthHandler(userService)
+	userHandler := handler.NewUserHandler(userService)
+	// Construct scheduler service account email from project and environment
+	// Format: chatnews-scheduler-{environment}@{project-id}.iam.gserviceaccount.com
+	schedulerServiceEmail := fmt.Sprintf("chatnews-scheduler-%s@%s.iam.gserviceaccount.com", cfg.Environment, cfg.GCPProjectID)
+	
+	ingestHandler := handler.NewIngestHandler(articleService, schedulerServiceEmail, oauth2Service, cfg)
+	feedHandler := handler.NewFeedHandler(articleService, cfg)
+	chatHandler := handler.NewChatHandler(chatService, corsConfig)
 
 	// Initialize middleware
 	authMiddleware := middleware.NewAuthMiddleware(cfg, firebaseAuth, userService)
@@ -171,7 +174,7 @@ func main() {
 	feedHandler.SetupRoutes(mux, authMiddleware)
 	chatHandler.SetupRoutes(mux, authMiddleware)
 
-	corsHandler := middleware.CORSMiddleware(mux)
+	corsHandler := middleware.CORSMiddleware(corsConfig)(mux)
 	wrapped := middleware.RecoverMiddleware(corsHandler)
 
 	// Use PORT environment variable if set (for Cloud Run), otherwise use config

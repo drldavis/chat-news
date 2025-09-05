@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/drldavis/chat-news/config"
 	"github.com/drldavis/chat-news/middleware"
 	"github.com/drldavis/chat-news/service"
 	"github.com/google/uuid"
@@ -19,12 +20,14 @@ import (
 type ChatHandler struct {
 	upgrader    websocket.Upgrader
 	chatService *service.ChatService
+	corsConfig  *config.CORSConfig
 }
 
 // NewChatHandler creates a new chat handler
-func NewChatHandler(chatService *service.ChatService) *ChatHandler {
+func NewChatHandler(chatService *service.ChatService, corsConfig *config.CORSConfig) *ChatHandler {
 	h := &ChatHandler{
 		chatService: chatService,
+		corsConfig:  corsConfig,
 	}
 
 	h.upgrader = websocket.Upgrader{
@@ -330,28 +333,5 @@ func (h *ChatHandler) SetupRoutes(mux *http.ServeMux, authMiddleware *middleware
 // checkOrigin validates WebSocket connection origins for security
 func (h *ChatHandler) checkOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
-	
-	// Allow requests with no origin (same-origin requests)
-	if origin == "" {
-		return true
-	}
-
-	// TODO: Replace with environment-specific allowed origins
-	allowedOrigins := []string{
-		"http://localhost:3000",    // Next.js dev server
-		"http://localhost:8080",    // Local testing
-		"https://your-domain.com",  // Production domain - replace with actual domain
-	}
-
-	for _, allowedOrigin := range allowedOrigins {
-		if origin == allowedOrigin {
-			return true
-		}
-	}
-
-	slog.Warn("WebSocket connection blocked: invalid origin",
-		"origin", origin,
-		"allowed_origins", allowedOrigins)
-
-	return false
+	return h.corsConfig.IsOriginAllowed(origin)
 }
