@@ -17,8 +17,8 @@ Do not proceed to the next step until the previous PR has been reviewed and merg
 | 1 | Create Chat Handler (`handler/chat.go`) | ✅ Complete | [#40](https://github.com/drldavis/chat-news/pull/40) | 2025-09-04 |
 | 2 | Extend Chat Service (`service/chat.go`) | ✅ Complete | [#41](https://github.com/drldavis/chat-news/pull/41) | 2025-09-05 |
 | 2.1 | Production Readiness Fixes | ✅ Complete | [#41](https://github.com/drldavis/chat-news/pull/41) | 2025-09-05 |
-| 3 | Extend Chat Store (`store/chat.go`) | ⏳ Pending | - | - |
-| 4 | Update Dependencies & Main Registration | ⏳ Pending | - | - |
+| 3 | Extend Chat Store (`store/chat.go`) | ✅ Complete | [#41](https://github.com/drldavis/chat-news/pull/41) | 2025-09-05 |
+| 4 | Update Dependencies & Main Registration | ✅ Complete | [#41](https://github.com/drldavis/chat-news/pull/41) | 2025-09-05 |
 | 5 | Create Chat Components | ⏳ Pending | - | - |
 | 6 | Add Chat Page | ⏳ Pending | - | - |
 | 7 | Integrate with Feed | ⏳ Pending | - | - |

@@ -1,0 +1,222 @@
+'use client';
+
+import { useEffect, useRef, useState, useCallback } from 'react';
+import { ChatMessage, WebSocketMessage, WebSocketResponse, ChatConnectionState } from '@/types/api';
+
+interface UseChatWebSocketProps {
+  articleId: string;
+  userId?: string;
+  onMessage?: (message: ChatMessage) => void;
+  onHistory?: (messages: ChatMessage[]) => void;
+  onError?: (error: string) => void;
+}
+
+interface UseChatWebSocketReturn {
+  connectionState: ChatConnectionState;
+  messages: ChatMessage[];
+  sendMessage: (message: string, previousResponseId?: string) => void;
+  requestHistory: () => void;
+  connect: () => void;
+  disconnect: () => void;
+}
+
+const WS_URL = process.env.NODE_ENV === 'development' 
+  ? 'ws://localhost:8080' 
+  : 'wss://api.mychatnews.com';
+
+export function useChatWebSocket({
+  articleId,
+  userId,
+  onMessage,
+  onHistory,
+  onError
+}: UseChatWebSocketProps): UseChatWebSocketReturn {
+  const wsRef = useRef<WebSocket | null>(null);
+  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const [connectionState, setConnectionState] = useState<ChatConnectionState>({
+    status: 'disconnected'
+  });
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [reconnectAttempts, setReconnectAttempts] = useState(0);
+
+  const MAX_RECONNECT_ATTEMPTS = 5;
+  const RECONNECT_INTERVAL = 3000;
+
+  const connect = useCallback(() => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      return;
+    }
+
+    setConnectionState({ status: 'connecting' });
+
+    try {
+      const ws = new WebSocket(`${WS_URL}/ws/chat/${articleId}`);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        console.log('WebSocket connected');
+        setConnectionState({ status: 'connected' });
+        setReconnectAttempts(0);
+
+        // Send join message
+        const joinMessage: WebSocketMessage = {
+          type: 'join',
+          user_id: userId
+        };
+        ws.send(JSON.stringify(joinMessage));
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data: WebSocketResponse = JSON.parse(event.data);
+          
+          switch (data.type) {
+            case 'connected':
+              console.log('Chat session connected:', data);
+              break;
+              
+            case 'response':
+              if (data.message) {
+                const assistantMessage: ChatMessage = {
+                  id: data.message_id || `response_${Date.now()}`,
+                  user_id: '',
+                  article_id: articleId,
+                  role: 'assistant',
+                  content: data.message,
+                  created_at: new Date().toISOString()
+                };
+                setMessages(prev => [...prev, assistantMessage]);
+                onMessage?.(assistantMessage);
+              }
+              break;
+              
+            case 'history':
+              if (data.history) {
+                setMessages(data.history);
+                onHistory?.(data.history);
+              }
+              break;
+              
+            case 'error':
+              console.error('WebSocket error:', data.error);
+              const errorMsg = data.error || 'Unknown error occurred';
+              setConnectionState({ status: 'error', error: errorMsg });
+              onError?.(errorMsg);
+              break;
+              
+            default:
+              console.log('Unknown message type:', data);
+          }
+        } catch (error) {
+          console.error('Failed to parse WebSocket message:', error);
+        }
+      };
+
+      ws.onerror = (error) => {
+        console.error('WebSocket error:', error);
+        setConnectionState({ status: 'error', error: 'Connection error' });
+      };
+
+      ws.onclose = (event) => {
+        console.log('WebSocket closed:', event.code, event.reason);
+        wsRef.current = null;
+        
+        if (event.code !== 1000 && reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
+          setConnectionState({ status: 'connecting' });
+          reconnectTimeoutRef.current = setTimeout(() => {
+            setReconnectAttempts(prev => prev + 1);
+            connect();
+          }, RECONNECT_INTERVAL);
+        } else {
+          setConnectionState({ status: 'disconnected' });
+        }
+      };
+
+    } catch (error) {
+      console.error('Failed to create WebSocket:', error);
+      setConnectionState({ status: 'error', error: 'Failed to connect' });
+    }
+  }, [articleId, userId, reconnectAttempts, onMessage, onHistory, onError]);
+
+  const disconnect = useCallback(() => {
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current);
+      reconnectTimeoutRef.current = null;
+    }
+    
+    if (wsRef.current) {
+      wsRef.current.close(1000, 'User disconnected');
+      wsRef.current = null;
+    }
+    
+    setConnectionState({ status: 'disconnected' });
+    setReconnectAttempts(0);
+  }, []);
+
+  const sendMessage = useCallback((message: string, previousResponseId?: string) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      console.warn('WebSocket not connected');
+      return;
+    }
+
+    // Add user message to local state immediately for optimistic UI
+    const userMessage: ChatMessage = {
+      id: `user_${Date.now()}`,
+      user_id: userId || '',
+      article_id: articleId,
+      role: 'user',
+      content: message,
+      created_at: new Date().toISOString()
+    };
+    setMessages(prev => [...prev, userMessage]);
+
+    // Send message through WebSocket
+    const wsMessage: WebSocketMessage = {
+      type: 'question',
+      message,
+      previous_response_id: previousResponseId
+    };
+    
+    wsRef.current.send(JSON.stringify(wsMessage));
+  }, [articleId, userId]);
+
+  const requestHistory = useCallback(() => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      console.warn('WebSocket not connected');
+      return;
+    }
+
+    const historyMessage: WebSocketMessage = {
+      type: 'get_history'
+    };
+    
+    wsRef.current.send(JSON.stringify(historyMessage));
+  }, []);
+
+  // Auto-connect when articleId changes
+  useEffect(() => {
+    if (articleId) {
+      connect();
+    }
+
+    return () => {
+      disconnect();
+    };
+  }, [articleId, connect, disconnect]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      disconnect();
+    };
+  }, [disconnect]);
+
+  return {
+    connectionState,
+    messages,
+    sendMessage,
+    requestHistory,
+    connect,
+    disconnect
+  };
+}

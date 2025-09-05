@@ -56,3 +56,39 @@ export interface AuthToken {
   token: string;
   isDemo: boolean;
 }
+
+// Chat types
+export interface ChatMessage {
+  id: string;
+  user_id: string;
+  article_id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at: string;
+}
+
+// WebSocket message types
+export interface WebSocketMessage {
+  type: 'join' | 'question' | 'get_history';
+  user_id?: string;
+  message?: string;
+  previous_response_id?: string;
+  message_id?: string;
+}
+
+export interface WebSocketResponse {
+  type: 'connected' | 'response' | 'history' | 'error';
+  article_title?: string;
+  article_url?: string;
+  message_id?: string;
+  message?: string;
+  previous_response_id?: string;
+  history?: ChatMessage[];
+  error?: string;
+  code?: string;
+}
+
+export interface ChatConnectionState {
+  status: 'connecting' | 'connected' | 'disconnected' | 'error';
+  error?: string;
+}
