@@ -6,18 +6,26 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ArrowTopRightOnSquareIcon, ChatBubbleBottomCenterTextIcon, ShareIcon } from '@heroicons/react/24/outline';
 import { formatDistanceToNow } from 'date-fns';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/hooks/useAuth';
 
 interface ArticleCardProps {
   article: Article;
 }
 
 export function ArticleCard({ article }: ArticleCardProps) {
+  const router = useRouter();
+  const { isAuthenticated } = useAuth();
   const publishedDate = new Date(article.published_at);
   const timeAgo = formatDistanceToNow(publishedDate, { addSuffix: true });
 
   const handleChatClick = () => {
-    // Placeholder for chat functionality
-    alert(`Chat functionality for article ${article.id} will be implemented in the next phase!`);
+    if (!isAuthenticated) {
+      alert('Please sign in to chat about articles');
+      return;
+    }
+    
+    router.push(`/chat/${article.id}`);
   };
 
   const handleShareClick = async () => {
