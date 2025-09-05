@@ -19,9 +19,9 @@ Do not proceed to the next step until the previous PR has been reviewed and merg
 | 2.1 | Production Readiness Fixes | ✅ Complete | [#41](https://github.com/drldavis/chat-news/pull/41) | 2025-09-05 |
 | 3 | Extend Chat Store (`store/chat.go`) | ✅ Complete | [#41](https://github.com/drldavis/chat-news/pull/41) | 2025-09-05 |
 | 4 | Update Dependencies & Main Registration | ✅ Complete | [#41](https://github.com/drldavis/chat-news/pull/41) | 2025-09-05 |
-| 5 | Create Chat Components | ⏳ Pending | - | - |
-| 6 | Add Chat Page | ⏳ Pending | - | - |
-| 7 | Integrate with Feed | ⏳ Pending | - | - |
+| 5 | Create Chat Components | ✅ Complete | [#43](https://github.com/drldavis/chat-news/pull/43) | 2025-09-05 |
+| 6 | Add Chat Page | ✅ Complete | [#43](https://github.com/drldavis/chat-news/pull/43) | 2025-09-05 |
+| 7 | Integrate with Feed | ✅ Complete | [#43](https://github.com/drldavis/chat-news/pull/43) | 2025-09-05 |
 | 8 | Backend Testing | ⏳ Pending | - | - |
 | 9 | Frontend Testing | ⏳ Pending | - | - |
 | 10 | End-to-End Integration | ⏳ Pending | - | - |
