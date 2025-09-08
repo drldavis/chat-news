@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -119,7 +120,7 @@ func main() {
 	healthService := service.NewHealthService()
 	userService := service.NewUserService(userStore)
 	articleService := service.NewArticleService(articleStore, userStore, hackerNewsClient, openaiClient)
-	chatService := service.NewChatService(chatStore, articleStore, openaiClient)
+	chatService := service.NewChatService(chatStore, articleStore, openaiClient, cfg.Local)
 
 	// Initialize OAuth2 service for token validation
 	oauth2Service, err := oauth2.NewService(ctx)
@@ -170,7 +171,14 @@ func main() {
 	healthHandler.SetupRoutes(mux)
 	authHandler.SetupRoutes(mux, authMiddleware)
 	userHandler.SetupRoutes(mux, authMiddleware)
-	ingestHandler.SetupRoutes(mux)
+	
+	// Skip ingest endpoint in local development to reduce log noise
+	if !cfg.Local {
+		ingestHandler.SetupRoutes(mux)
+	} else {
+		slog.Info("Skipping ingest endpoint registration in local mode")
+	}
+	
 	feedHandler.SetupRoutes(mux, authMiddleware)
 	chatHandler.SetupRoutes(mux, authMiddleware)
 

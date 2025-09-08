@@ -48,8 +48,33 @@ export function useAuthProvider() {
     loading: true,
   });
 
+  // Check if we're in local development mode
+  const isLocalMode = process.env.NEXT_PUBLIC_LOCAL_MODE === 'true';
+
   // Listen for Firebase auth state changes
   useEffect(() => {
+    // Handle local development mode - bypass Firebase auth
+    if (isLocalMode) {
+      // Create mock user matching backend TestUserID
+      const mockUser = {
+        uid: '0ca69a6f-6ee4-483d-8aaa-d8da89e1f1e3', // Match backend TestUserID
+        email: 'test@local.dev',
+        displayName: 'Local Test User',
+        getIdToken: async () => 'mock-token-for-local-development'
+      } as User;
+
+      setAuthState({
+        user: mockUser,
+        token: 'mock-token-for-local-development',
+        isAuthenticated: true,
+        loading: false,
+      });
+
+      // Set mock token for API client
+      apiClient.setToken('mock-token-for-local-development');
+      return;
+    }
+
     if (!auth) {
       // Auth not initialized (SSR), set loading to false
       setAuthState(prev => ({ ...prev, loading: false }));
@@ -90,7 +115,7 @@ export function useAuthProvider() {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [isLocalMode]);
 
   const handleSignInWithGoogle = useCallback(async () => {
     try {

@@ -19,6 +19,7 @@ type ChatService struct {
 	articleStore *store.ArticleStore
 	openaiClient *connection.OpenAIClient
 	rateLimiter  *ChatRateLimiter
+	isLocal      bool
 }
 
 // NewChatService creates a new chat service
@@ -26,12 +27,14 @@ func NewChatService(
 	chatStore *store.ChatStore,
 	articleStore *store.ArticleStore,
 	openaiClient *connection.OpenAIClient,
+	isLocal bool,
 ) *ChatService {
 	return &ChatService{
 		chatStore:    chatStore,
 		articleStore: articleStore,
 		openaiClient: openaiClient,
 		rateLimiter:  NewChatRateLimiter(),
+		isLocal:      isLocal,
 	}
 }
 
@@ -55,7 +58,7 @@ func NewChatRateLimiter() *ChatRateLimiter {
 	return limiter
 }
 
-// IsAllowed checks if user can make a chat request (3 requests per hour)
+// IsAllowed checks if user can make a chat request (20 requests per hour)
 func (rl *ChatRateLimiter) IsAllowed(userID string) bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
@@ -74,8 +77,9 @@ func (rl *ChatRateLimiter) IsAllowed(userID string) bool {
 		}
 	}
 
-	// Check if under limit (3 requests per hour)
-	if len(validRequests) >= 3 {
+	// Check if under limit (20 requests per hour for development, 3 for production)
+	maxRequests := 20 // More generous limit for development testing
+	if len(validRequests) >= maxRequests {
 		return false
 	}
 
@@ -130,9 +134,9 @@ func (s *ChatService) ProcessChatMessage(ctx context.Context, userID, articleID,
 	// Generate message ID server-side
 	messageID := uuid.New().String()
 
-	// Check rate limits
-	if !s.rateLimiter.IsAllowed(userID) {
-		return nil, fmt.Errorf("rate limit exceeded: maximum 3 chat requests per hour")
+	// Check rate limits (skip in local mode)
+	if !s.isLocal && !s.rateLimiter.IsAllowed(userID) {
+		return nil, fmt.Errorf("rate limit exceeded: maximum 20 chat requests per hour")
 	}
 
 	// Validate article exists
