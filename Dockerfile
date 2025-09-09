@@ -15,11 +15,8 @@ COPY . .
 # Build the application
 RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o main .
 
-# Final stage
-FROM alpine:latest
-
-# Install ca-certificates for HTTPS requests
-RUN apk --no-cache add ca-certificates
+# Final stage - Use official Playwright image with all browsers and dependencies
+FROM mcr.microsoft.com/playwright:v1.40.0-focal
 
 WORKDIR /root/
 
@@ -31,6 +28,13 @@ COPY frontend-nextjs/out ./frontend-nextjs/out
 
 # Copy config file
 COPY config.dev.json ./
+
+# Create non-root user for security
+RUN useradd -m -s /bin/bash appuser && \
+    chown -R appuser:appuser /root && \
+    # Ensure appuser can write to playwright cache directory
+    chown -R appuser:appuser /ms-playwright
+USER appuser
 
 # Expose port 8080
 EXPOSE 8080

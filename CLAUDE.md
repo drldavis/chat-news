@@ -8,8 +8,10 @@ This is a Go-based news chat application using a 3-layered architecture:
 
 - **Handler layer** (`handler/`): HTTP request handling and routing
 - **Service layer** (`service/`): Business logic 
-- **Store layer** (`store/`): Data persistence (currently empty in v0)
-- **Connection layer** (`connection/`): External API calls (currently empty in v0)
+- **Store layer** (`store/`): Data persistence 
+- **Connection layer** (`connection/`): External API calls and content extraction
+  - `OpenAIClient`: Handles OpenAI API interactions for analysis, summaries, and chat
+  - `ContentExtractor`: Playwright + Readability for direct article content extraction
 
 The layers follow dependency injection patterns where handlers depend on services, and services depend on stores. Each layer is in its own package directory.
 
@@ -118,6 +120,27 @@ migrate -path migrations -database $DATABASE_URL version
 - when you run the server redirect logs to a file so that you can read them
 - When we start a new task, make sure we're not on main
 - use go's standard library structured logging
+
+## Content Extraction Flow
+
+The application uses a hybrid approach for article content extraction:
+
+**Primary Method: Playwright + Readability**
+- Articles are processed during ingestion using `ContentExtractor`
+- Playwright renders the full page (handles JavaScript, paywalls, etc.)
+- go-readability extracts clean article content
+- Content is validated (minimum 5 sentences) and stored in database
+
+**Fallback Method: OpenAI Web Search**  
+- If Playwright extraction fails or returns empty content
+- Chat service falls back to OpenAI's web search capability
+- Provides reliable content access for problematic sites
+
+**Benefits:**
+- Eliminates duplicate OpenAI web searches during chat
+- Provides full article content (not summaries) for better conversations  
+- Reduces API costs and improves chat response times
+- Maintains reliability through intelligent fallback
 
 ## Frontend Configuration
 
