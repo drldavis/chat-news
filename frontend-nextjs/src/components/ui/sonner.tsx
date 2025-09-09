@@ -4,11 +4,11 @@ import { Toaster as Sonner, ToasterProps } from "sonner"
 import { useTheme } from "@/contexts/ThemeContext"
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { isDarkMode } = useTheme()
+  const { currentTheme } = useTheme()
 
   return (
     <Sonner
-      theme={isDarkMode ? "dark" : "light"}
+      theme={currentTheme === 'light' ? "light" : "dark"}
       className="toaster group"
       style={
         {
