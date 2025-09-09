@@ -33,9 +33,7 @@ export function useChatWebSocket({
 }: UseChatWebSocketProps): UseChatWebSocketReturn {
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const [connectionState, setConnectionState] = useState<ChatConnectionState>({
-    status: 'disconnected'
-  });
+  const [connectionState, setConnectionState] = useState<ChatConnectionState>('disconnected');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [reconnectAttempts, setReconnectAttempts] = useState(0);
 
@@ -47,7 +45,7 @@ export function useChatWebSocket({
       return;
     }
 
-    setConnectionState({ status: 'connecting' });
+    setConnectionState('connecting');
 
     try {
       const ws = new WebSocket(`${WS_URL}/api/ws/chat/${articleId}`);
@@ -55,7 +53,7 @@ export function useChatWebSocket({
 
       ws.onopen = () => {
         console.log('WebSocket connected');
-        setConnectionState({ status: 'connecting' }); // Still connecting until we get server confirmation
+        setConnectionState('connecting'); // Still connecting until we get server confirmation
         setReconnectAttempts(0);
 
         // Send join message
@@ -73,7 +71,7 @@ export function useChatWebSocket({
           switch (data.type) {
             case 'connected':
               console.log('Chat session connected:', data);
-              setConnectionState({ status: 'connected' }); // Now we're truly connected
+              setConnectionState('connected'); // Now we're truly connected
               break;
               
             case 'response':
@@ -105,7 +103,7 @@ export function useChatWebSocket({
             case 'error':
               console.error('WebSocket error:', data.message);
               const errorMsg = data.message || 'Unknown error occurred';
-              setConnectionState({ status: 'error', error: errorMsg });
+              setConnectionState('error');
               onError?.(errorMsg);
               break;
               
@@ -124,7 +122,7 @@ export function useChatWebSocket({
           console.error('WebSocket readyState:', ws.readyState);
           console.error('WebSocket URL:', ws.url);
           console.error('Current userId:', userId);
-          setConnectionState({ status: 'error', error: 'Connection error' });
+          setConnectionState('error');
         }
       };
 
@@ -136,19 +134,19 @@ export function useChatWebSocket({
         wsRef.current = null;
         
         if (event.code !== 1000 && reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
-          setConnectionState({ status: 'connecting' });
+          setConnectionState('connecting');
           reconnectTimeoutRef.current = setTimeout(() => {
             setReconnectAttempts(prev => prev + 1);
             connect();
           }, RECONNECT_INTERVAL);
         } else {
-          setConnectionState({ status: 'disconnected' });
+          setConnectionState('disconnected');
         }
       };
 
     } catch (error) {
       console.error('Failed to create WebSocket:', error);
-      setConnectionState({ status: 'error', error: 'Failed to connect' });
+      setConnectionState('error');
     }
   }, [articleId, userId, reconnectAttempts, onMessage, onHistory, onError]);
 
@@ -166,7 +164,7 @@ export function useChatWebSocket({
       wsRef.current = null;
     }
     
-    setConnectionState({ status: 'disconnected' });
+    setConnectionState('disconnected');
     setReconnectAttempts(0);
   }, []);
 

@@ -69,7 +69,7 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
 
   // Request chat history when connected
   useEffect(() => {
-    if (connectionState.status === 'connected') {
+    if (connectionState === 'connected') {
       setIsLoadingHistory(true);
       requestHistory();
       
@@ -80,7 +80,7 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
       
       return () => clearTimeout(timeout);
     }
-  }, [connectionState.status, requestHistory]);
+  }, [connectionState, requestHistory]);
 
   const handleSendMessage = (message: string) => {
     sendMessage(message, previousResponseId);
@@ -90,9 +90,9 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
     connect();
   };
 
-  const isConnected = connectionState.status === 'connected';
-  const isConnecting = connectionState.status === 'connecting';
-  const hasError = connectionState.status === 'error';
+  const isConnected = connectionState === 'connected';
+  const isConnecting = connectionState === 'connecting';
+  const hasError = connectionState === 'error';
 
   return (
     <div className={cn('flex flex-col h-full', className)}>
@@ -143,7 +143,7 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
         <Alert className="mb-4" variant="destructive">
           <ExclamationTriangleIcon className="h-4 w-4" />
           <AlertDescription className="flex items-center justify-between">
-            <span>{connectionState.error || 'Failed to connect to chat server'}</span>
+            <span>Failed to connect to chat server</span>
             <Button
               variant="outline"
               size="sm"
