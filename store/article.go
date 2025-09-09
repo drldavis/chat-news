@@ -203,6 +203,42 @@ func (s *ArticleStore) GetRecentArticles(limit, offset int) ([]types.Article, in
 	return articles, total, nil
 }
 
+// GetTopDailyArticles gets articles from the last 24 hours ordered by score
+func (s *ArticleStore) GetTopDailyArticles(limit, offset int) ([]types.Article, int, error) {
+	// 24 hours ago
+	dayAgo := time.Now().Add(-24 * time.Hour)
+	
+	// First get the total count of articles from last 24h
+	countQuery := `SELECT COUNT(*) FROM articles WHERE published_at >= $1`
+	var total int
+	if err := s.db.Get(&total, countQuery, dayAgo); err != nil {
+		return nil, 0, fmt.Errorf("failed to count daily articles: %w", err)
+	}
+	
+	// If no articles from last 24h, fall back to recent articles
+	if total == 0 {
+		return s.GetRecentArticles(limit, offset)
+	}
+	
+	// Get top articles from last 24h
+	query := `
+		SELECT id, external_id, title, url, content, summary, analysis, score, author, 
+		       published_at, created_at, updated_at, content_vector, analysis_vector
+		FROM articles 
+		WHERE published_at >= $1
+		ORDER BY score DESC, published_at DESC
+		LIMIT $2 OFFSET $3
+	`
+	
+	var articles []types.Article
+	err := s.db.Select(&articles, query, dayAgo, limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to get top daily articles: %w", err)
+	}
+	
+	return articles, total, nil
+}
+
 // DeleteOldArticles removes articles older than the specified duration
 func (s *ArticleStore) DeleteOldArticles(olderThan time.Duration) (int, error) {
 	cutoff := time.Now().Add(-olderThan)

@@ -58,14 +58,14 @@ export class ApiClient {
     if (params.offset) searchParams.set('offset', params.offset.toString());
 
     const query = searchParams.toString();
-    const endpoint = `/feed${query ? `?${query}` : ''}`;
+    const endpoint = `/api/feed${query ? `?${query}` : ''}`;
 
     return this.request<FeedResponse>(endpoint);
   }
 
   // Health check
   async getHealth(): Promise<{ status: string }> {
-    return this.request<{ status: string }>('/health');
+    return this.request<{ status: string }>('/api/health');
   }
 }
 

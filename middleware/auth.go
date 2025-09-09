@@ -16,7 +16,6 @@ type contextKey string
 
 const UserIDKey contextKey = "user_id"
 
-const TestUserID = "0ca69a6f-6ee4-483d-8aaa-d8da89e1f1e3" // Fixed user ID for local testing
 
 type AuthMiddleware struct {
 	config      *config.Config
@@ -34,16 +33,6 @@ func NewAuthMiddleware(cfg *config.Config, authClient *auth.Client, userService 
 
 func (am *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Local development bypass for testing
-		if am.config.Local {
-			slog.Info("Local mode: bypassing authentication",
-				"method", r.Method,
-				"path", r.URL.Path)
-			ctx := context.WithValue(r.Context(), UserIDKey, TestUserID)
-			next.ServeHTTP(w, r.WithContext(ctx))
-			return
-		}
-
 		authHeader := r.Header.Get("Authorization")
 		if authHeader == "" {
 			slog.Warn("Missing authorization header",
@@ -121,6 +110,72 @@ func (am *AuthMiddleware) validateFirebaseToken(token string) (string, string, e
 	}
 
 	return decodedToken.UID, email, nil
+}
+
+// OptionalAuth middleware that extracts user info if present but allows unauthenticated requests
+func (am *AuthMiddleware) OptionalAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authHeader := r.Header.Get("Authorization")
+		
+		// If no auth header, proceed without user context
+		if authHeader == "" {
+			slog.Info("Request without authorization header",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"remote_addr", r.RemoteAddr)
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		// If auth header malformed, proceed without user context (don't reject)
+		if !strings.HasPrefix(authHeader, "Bearer ") {
+			slog.Info("Request with invalid authorization header format",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"remote_addr", r.RemoteAddr)
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		token := strings.TrimPrefix(authHeader, "Bearer ")
+
+		firebaseUserID, email, err := am.validateFirebaseToken(token)
+		if err != nil {
+			slog.Info("Request with invalid Firebase token",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"remote_addr", r.RemoteAddr,
+				"error", err)
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		// Get or create the user in our database
+		user, err := am.userService.GetOrCreateUser(firebaseUserID, email)
+		if err != nil {
+			slog.Error("Failed to get or create user, proceeding without auth",
+				"firebase_user_id", firebaseUserID,
+				"email", email,
+				"method", r.Method,
+				"path", r.URL.Path,
+				"remote_addr", r.RemoteAddr,
+				"error", err)
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		// Log successful authentication
+		slog.Info("User authenticated successfully",
+			"user_id", user.ID,
+			"firebase_user_id", firebaseUserID,
+			"email", email,
+			"method", r.Method,
+			"path", r.URL.Path)
+
+		// Store our database user ID in context
+		ctx := context.WithValue(r.Context(), UserIDKey, user.ID)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 func GetUserIDFromContext(ctx context.Context) (string, bool) {

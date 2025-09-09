@@ -469,7 +469,7 @@ resource "google_cloud_scheduler_job" "article_ingestion" {
 
   http_target {
     http_method = "POST"
-    uri         = "${google_cloud_run_service.main.status[0].url}/ingest?limit=200"
+    uri         = "${google_cloud_run_service.main.status[0].url}/api/ingest?limit=200"
     
     oidc_token {
       service_account_email = google_service_account.scheduler.email
