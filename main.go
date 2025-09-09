@@ -115,11 +115,18 @@ func main() {
 	// Initialize external API clients
 	hackerNewsClient := connection.NewHackerNewsClient()
 	openaiClient := connection.NewOpenAIClient(secrets.OpenAIAPIKey)
+	
+	// Initialize content extractor
+	contentExtractor, err := connection.NewContentExtractor()
+	if err != nil {
+		panic(fmt.Sprintf("Failed to create ContentExtractor: %v", err))
+	}
+	defer contentExtractor.Close() // Ensure cleanup on shutdown
 
 	// Initialize services
 	healthService := service.NewHealthService()
 	userService := service.NewUserService(userStore)
-	articleService := service.NewArticleService(articleStore, userStore, hackerNewsClient, openaiClient)
+	articleService := service.NewArticleService(articleStore, userStore, hackerNewsClient, openaiClient, contentExtractor)
 	chatService := service.NewChatService(chatStore, articleStore, openaiClient, cfg.Local)
 
 	// Initialize OAuth2 service for token validation

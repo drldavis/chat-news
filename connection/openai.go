@@ -244,6 +244,59 @@ type GenerateResponseResult struct {
 	ResponseID string
 }
 
+// AnalyzeArticleWithSearch analyzes an article using OpenAI's web search tool
+func (c *OpenAIClient) AnalyzeArticleWithSearch(title, url string) (string, error) {
+	prompt := fmt.Sprintf(`Analyze this news article using web search and provide a structured analysis including:
+1. Main topic/category (e.g., Technology, Politics, Science, Business, etc.)
+2. Key themes and subjects
+3. Sentiment (positive/negative/neutral)
+4. Target audience
+5. Significance/impact level
+
+Article Title: %s
+Article URL: %s
+
+Please search for and read the article at the provided URL, then provide a concise analysis in JSON format.`, title, url)
+
+	req := OpenAIResponsesRequest{
+		Model: "gpt-4o-mini",
+		Input: prompt,
+		Tools: []ResponsesTool{
+			{
+				Type: "web_search_preview",
+			},
+		},
+	}
+
+	return c.makeResponsesRequest(req)
+}
+
+// GenerateSummaryWithSearch generates a summary using OpenAI's web search tool
+func (c *OpenAIClient) GenerateSummaryWithSearch(title, url string) (string, error) {
+	prompt := fmt.Sprintf(`Create a concise, engaging summary of this news article using web search. The summary should:
+1. Be 2-3 sentences maximum
+2. Capture the key points and significance
+3. Be written in an engaging, accessible style
+4. Focus on what matters most to readers
+
+Article Title: %s
+Article URL: %s
+
+Please search for and read the article at the provided URL, then generate only the summary text, no additional formatting.`, title, url)
+
+	req := OpenAIResponsesRequest{
+		Model: "gpt-4o-mini",
+		Input: prompt,
+		Tools: []ResponsesTool{
+			{
+				Type: "web_search_preview",
+			},
+		},
+	}
+
+	return c.makeResponsesRequest(req)
+}
+
 // GenerateResponse generates a chat response using OpenAI's web search capabilities
 func (c *OpenAIClient) GenerateResponse(prompt string) (*GenerateResponseResult, error) {
 	// Use the Responses API with web search for chat functionality

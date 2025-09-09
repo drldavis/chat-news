@@ -2,7 +2,7 @@ package connection
 
 import (
 	"fmt"
-	"log"
+	"log/slog"
 	"regexp"
 	"strings"
 
@@ -47,7 +47,7 @@ func NewContentExtractor() (*ContentExtractor, error) {
 
 // ExtractArticleContent extracts clean article content from a URL
 func (ce *ContentExtractor) ExtractArticleContent(url string) (string, error) {
-	log.Printf("Extracting content from URL: %s", url)
+	slog.Info("Extracting content from URL", "url", url)
 
 	// Create new page
 	page, err := ce.browser.NewPage()
@@ -74,7 +74,7 @@ func (ce *ContentExtractor) ExtractArticleContent(url string) (string, error) {
 		return "", fmt.Errorf("failed to get page content: %w", err)
 	}
 
-	log.Printf("Got HTML content (%d bytes) from %s", len(html), url)
+	slog.Info("Got HTML content from URL", "url", url, "bytes", len(html))
 
 	// Parse with Readability
 	article, err := readability.FromReader(strings.NewReader(html), nil)
@@ -85,15 +85,20 @@ func (ce *ContentExtractor) ExtractArticleContent(url string) (string, error) {
 	// Extract clean text content (strip HTML tags)
 	content := extractTextFromHTML(article.Content)
 	
-	log.Printf("Extracted content (%d characters) from %s", len(content), url)
+	slog.Info("Extracted content from URL", "url", url, "characters", len(content))
 
-	// Validate content quality (minimum 5 complete sentences)
+	// Validate content quality (minimum 5 complete sentences and reasonable length)
 	if !isValidContent(content) {
-		log.Printf("Content validation failed for %s: insufficient content quality, storing empty content", url)
+		// Determine the specific reason for validation failure
+		reason := "insufficient sentences"
+		if len(content) > 400000 { // ~100k tokens
+			reason = "content too long for OpenAI processing"
+		}
+		slog.Warn("Content validation failed", "url", url, "reason", reason, "content_length", len(content))
 		return "", nil
 	}
 
-	log.Printf("Content validation passed for %s", url)
+	slog.Info("Content validation passed", "url", url)
 	
 	return content, nil
 }
@@ -102,12 +107,12 @@ func (ce *ContentExtractor) ExtractArticleContent(url string) (string, error) {
 func (ce *ContentExtractor) Close() error {
 	if ce.browser != nil {
 		if err := ce.browser.Close(); err != nil {
-			log.Printf("Error closing browser: %v", err)
+			slog.Error("Error closing browser", "error", err)
 		}
 	}
 	if ce.pw != nil {
 		if err := ce.pw.Stop(); err != nil {
-			log.Printf("Error stopping Playwright: %v", err)
+			slog.Error("Error stopping Playwright", "error", err)
 		}
 	}
 	return nil
@@ -129,6 +134,13 @@ func extractTextFromHTML(htmlContent string) string {
 // isValidContent validates that content meets quality requirements
 func isValidContent(content string) bool {
 	if len(content) == 0 {
+		return false
+	}
+	
+	// Check if content is too long for OpenAI processing (~100k tokens max)
+	// Rough estimate: 1 token ≈ 4 characters for English text
+	maxChars := 100000 * 4 // ~400k characters
+	if len(content) > maxChars {
 		return false
 	}
 	
