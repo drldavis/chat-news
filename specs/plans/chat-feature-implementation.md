@@ -38,15 +38,15 @@ Do not proceed to the next step until the previous PR has been reviewed and merg
 - Basic Go server with 3-layer architecture (handler/service/store)
 - Database schema with pgvector support and all required tables (articles, users, chat_messages, topics)
 - Firebase authentication integration
-- Article ingestion system (POST /ingest)
-- Basic feed endpoint (GET /feed)
+- Article ingestion system (POST /api/ingest)
+- Basic feed endpoint (GET /api/feed)
 - OpenAI integration for content processing
 - User management and authentication handlers
 - Database migrations system
 - Frontend Next.js setup with shadcn/ui
 
 **❌ Missing for "Chat About This" Feature:**
-- WebSocket handler for real-time chat (`/ws/chat/{article_id}`)
+- WebSocket handler for real-time chat (`/api/ws/chat/{article_id}`)
 - Chat message storage/retrieval logic in service layer
 - WebSocket connection management
 - Streaming OpenAI responses
@@ -57,7 +57,7 @@ Do not proceed to the next step until the previous PR has been reviewed and merg
 ## Phase 1: Backend WebSocket Infrastructure
 
 ### 1. Create Chat Handler (`handler/chat.go`)
-- Implement WebSocket endpoint `/ws/chat/{article_id}`
+- Implement WebSocket endpoint `/api/ws/chat/{article_id}`
 - Add connection management and message protocol handling
 - Integrate with authentication middleware
 

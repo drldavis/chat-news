@@ -12,6 +12,16 @@ import (
 	"github.com/drldavis/chat-news/types"
 )
 
+const (
+	// Ingestion configuration
+	DefaultIngestLimit     = 200
+	MaxConcurrentProcesses = 8
+
+	// Feed pagination limits
+	DefaultFeedLimit = 10
+	MaxFeedLimit     = 50
+)
+
 type ArticleService struct {
 	articleStore     *store.ArticleStore
 	userStore        *store.UserStore
@@ -36,7 +46,7 @@ func NewArticleService(
 // IngestArticles fetches and processes articles from HackerNews
 func (s *ArticleService) IngestArticles(limit int) (*types.IngestResponse, error) {
 	if limit <= 0 {
-		limit = 200
+		limit = DefaultIngestLimit
 	}
 
 	log.Printf("Starting article ingestion for %d articles", limit)
@@ -56,7 +66,7 @@ func (s *ArticleService) IngestArticles(limit int) (*types.IngestResponse, error
 	}
 
 	// Process stories concurrently with rate limiting
-	maxConcurrent := 8 // Limit concurrent processing to avoid overwhelming APIs
+	maxConcurrent := MaxConcurrentProcesses
 	semaphore := make(chan struct{}, maxConcurrent)
 	var wg sync.WaitGroup
 
@@ -214,8 +224,8 @@ func (s *ArticleService) processStoryThreadSafe(story *connection.HNStory, respo
 
 // GetUserFeed returns personalized articles for a user
 func (s *ArticleService) GetUserFeed(userID string, limit, offset int) (*types.FeedResponse, error) {
-	if limit <= 0 || limit > 50 {
-		limit = 10
+	if limit <= 0 || limit > MaxFeedLimit {
+		limit = DefaultFeedLimit
 	}
 	if offset < 0 {
 		offset = 0
@@ -246,6 +256,31 @@ func (s *ArticleService) GetUserFeed(userID string, limit, offset int) (*types.F
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to get articles: %w", err)
+	}
+
+	hasMore := offset+len(articles) < total
+
+	return &types.FeedResponse{
+		Articles: articles,
+		Total:    total,
+		Offset:   offset,
+		Limit:    limit,
+		HasMore:  hasMore,
+	}, nil
+}
+
+// GetTopDailyArticles returns the top articles from the last 24 hours for unauthenticated users
+func (s *ArticleService) GetTopDailyArticles(limit, offset int) (*types.FeedResponse, error) {
+	if limit <= 0 || limit > MaxFeedLimit {
+		limit = DefaultFeedLimit
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	articles, total, err := s.articleStore.GetTopDailyArticles(limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get top daily articles: %w", err)
 	}
 
 	hasMore := offset+len(articles) < total

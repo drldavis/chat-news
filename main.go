@@ -163,24 +163,40 @@ func main() {
 	// Set up routes
 	mux := http.NewServeMux()
 
-	// Serve Next.js static export
-	fs := http.FileServer(http.Dir("./frontend-nextjs/out/"))
-	mux.Handle("/", fs)
-
-	// Setup routes from handlers
-	healthHandler.SetupRoutes(mux)
-	authHandler.SetupRoutes(mux, authMiddleware)
-	userHandler.SetupRoutes(mux, authMiddleware)
+	// Create API submux for all /api routes
+	apiMux := http.NewServeMux()
+	
+	// Setup API routes (without /api prefix - StripPrefix will handle that)
+	apiMux.HandleFunc("/health", healthHandler.Health)
+	authHandler.SetupRoutes(apiMux, authMiddleware)
+	userHandler.SetupRoutes(apiMux, authMiddleware)
+	feedHandler.SetupRoutes(apiMux, authMiddleware)
+	chatHandler.SetupRoutes(apiMux, authMiddleware)
 	
 	// Skip ingest endpoint in local development to reduce log noise
 	if !cfg.Local {
-		ingestHandler.SetupRoutes(mux)
+		ingestHandler.SetupRoutes(apiMux)
 	} else {
 		slog.Info("Skipping ingest endpoint registration in local mode")
 	}
 	
-	feedHandler.SetupRoutes(mux, authMiddleware)
-	chatHandler.SetupRoutes(mux, authMiddleware)
+	// Mount API routes under /api prefix
+	mux.Handle("/api/", http.StripPrefix("/api", apiMux))
+
+	// Serve Next.js static assets
+	fs := http.FileServer(http.Dir("./frontend-nextjs/out/"))
+	mux.Handle("/_next/", fs)
+	mux.Handle("/favicon.ico", fs)
+
+	// Catch-all: serve index.html for any unmatched GET request (SPA routing)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		// Only serve index.html for GET requests to avoid issues with API methods
+		if r.Method != http.MethodGet {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeFile(w, r, "./frontend-nextjs/out/index.html")
+	})
 
 	corsHandler := middleware.CORSMiddleware(corsConfig)(mux)
 	wrapped := middleware.RecoverMiddleware(corsHandler)

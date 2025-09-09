@@ -50,7 +50,7 @@ export function useChatWebSocket({
     setConnectionState({ status: 'connecting' });
 
     try {
-      const ws = new WebSocket(`${WS_URL}/ws/chat/${articleId}`);
+      const ws = new WebSocket(`${WS_URL}/api/ws/chat/${articleId}`);
       wsRef.current = ws;
 
       ws.onopen = () => {

@@ -30,7 +30,7 @@ func NewIngestHandler(articleService *service.ArticleService, schedulerServiceEm
 	}
 }
 
-// IngestArticles handles POST /ingest
+// IngestArticles handles POST /api/ingest
 func (h *IngestHandler) IngestArticles(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
