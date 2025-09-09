@@ -20,7 +20,7 @@ The layers follow dependency injection patterns where handlers depend on service
 go run main.go
 
 # Test the health endpoint after starting server
-curl http://localhost:8080/health
+curl http://localhost:8080/api/health
 
 # Stop background server (if started with &)
 kill %1
@@ -107,7 +107,7 @@ migrate -path migrations -database $DATABASE_URL version
 
 **ALWAYS follow this sequence when testing server changes:**
 1. Start server: `go run main.go -config config.local.json > /dev/null 2>&1 &`
-2. Test endpoint: `curl http://localhost:8080/health`
+2. Test endpoint: `curl http://localhost:8080/api/health`
 3. Verify response: Should return `{"status":"healthy"}`
 4. Stop server: `lsof -ti:8080 | xargs kill -9`
 5. Verify stopped: `lsof -ti:8080` (should show error/no output)

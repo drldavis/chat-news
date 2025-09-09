@@ -24,7 +24,7 @@ func NewContentExtractor() (*ContentExtractor, error) {
 		return nil, fmt.Errorf("failed to start Playwright: %w", err)
 	}
 
-	// Launch headless Chromium browser
+	// Launch headless Chromium browser with anti-detection measures
 	browser, err := pw.Chromium.Launch(playwright.BrowserTypeLaunchOptions{
 		Headless: playwright.Bool(true),
 		Args: []string{
@@ -32,6 +32,10 @@ func NewContentExtractor() (*ContentExtractor, error) {
 			"--disable-setuid-sandbox",
 			"--disable-dev-shm-usage",
 			"--disable-gpu",
+			"--disable-blink-features=AutomationControlled",
+			"--no-first-run",
+			"--disable-web-security",
+			"--disable-features=VizDisplayCompositor",
 		},
 	})
 	if err != nil {
@@ -55,6 +59,17 @@ func (ce *ContentExtractor) ExtractArticleContent(url string) (string, error) {
 		return "", fmt.Errorf("failed to create page: %w", err)
 	}
 	defer page.Close()
+
+	// Set realistic user agent and other headers to avoid detection
+	page.SetExtraHTTPHeaders(map[string]string{
+		"User-Agent":      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+		"Accept":          "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+		"Accept-Language": "en-US,en;q=0.9",
+		"Accept-Encoding": "gzip, deflate, br",
+		"DNT":             "1",
+		"Connection":      "keep-alive",
+		"Upgrade-Insecure-Requests": "1",
+	})
 
 	// Set timeout for navigation
 	page.SetDefaultTimeout(30000) // 30 seconds
@@ -86,6 +101,24 @@ func (ce *ContentExtractor) ExtractArticleContent(url string) (string, error) {
 	content := extractTextFromHTML(article.Content)
 	
 	slog.Info("Extracted content from URL", "url", url, "characters", len(content))
+	
+	// Add debug-level logging for troubleshooting
+	sentenceCount := countSentences(content)
+	slog.Debug("Content extraction debug info", 
+		"url", url,
+		"readability_title", article.Title,
+		"readability_excerpt", article.Excerpt,
+		"raw_content_length", len(content),
+		"sentence_count", sentenceCount,
+		"meets_sentence_requirement", sentenceCount >= 5,
+	)
+	
+	// Log content preview for debugging (first 200 chars)
+	preview := content
+	if len(content) > 200 {
+		preview = content[:200] + "..."
+	}
+	slog.Debug("Extracted content preview", "url", url, "preview", preview)
 
 	// Validate content quality (minimum 5 complete sentences and reasonable length)
 	if !isValidContent(content) {
@@ -102,6 +135,7 @@ func (ce *ContentExtractor) ExtractArticleContent(url string) (string, error) {
 	
 	return content, nil
 }
+
 
 // Close shuts down the content extractor and cleans up resources
 func (ce *ContentExtractor) Close() error {

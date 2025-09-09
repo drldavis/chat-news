@@ -4,7 +4,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -37,7 +36,6 @@ func getSecret(client *secretmanager.Client, projectID, secretID string) (string
 
 	return string(result.Payload.Data), nil
 }
-
 
 type Secrets struct {
 	DBUsername   string
@@ -93,8 +91,6 @@ func main() {
 		panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.OpenAIAPIKeySecret, err))
 	}
 
-
-
 	// Connect to database
 	// URL encode username and password to handle special characters
 	encodedUsername := url.QueryEscape(secrets.DBUsername)
@@ -115,7 +111,7 @@ func main() {
 	// Initialize external API clients
 	hackerNewsClient := connection.NewHackerNewsClient()
 	openaiClient := connection.NewOpenAIClient(secrets.OpenAIAPIKey)
-	
+
 	// Initialize content extractor
 	contentExtractor, err := connection.NewContentExtractor()
 	if err != nil {
@@ -159,7 +155,7 @@ func main() {
 	// Construct scheduler service account email from project and environment
 	// Format: chatnews-scheduler-{environment}@{project-id}.iam.gserviceaccount.com
 	schedulerServiceEmail := fmt.Sprintf("chatnews-scheduler-%s@%s.iam.gserviceaccount.com", cfg.Environment, cfg.GCPProjectID)
-	
+
 	ingestHandler := handler.NewIngestHandler(articleService, schedulerServiceEmail, oauth2Service, cfg)
 	feedHandler := handler.NewFeedHandler(articleService, cfg)
 	chatHandler := handler.NewChatHandler(chatService, corsConfig)
@@ -172,21 +168,21 @@ func main() {
 
 	// Create API submux for all /api routes
 	apiMux := http.NewServeMux()
-	
+
 	// Setup API routes (without /api prefix - StripPrefix will handle that)
 	apiMux.HandleFunc("/health", healthHandler.Health)
 	authHandler.SetupRoutes(apiMux, authMiddleware)
 	userHandler.SetupRoutes(apiMux, authMiddleware)
 	feedHandler.SetupRoutes(apiMux, authMiddleware)
 	chatHandler.SetupRoutes(apiMux, authMiddleware)
-	
-	// Skip ingest endpoint in local development to reduce log noise
-	if !cfg.Local {
-		ingestHandler.SetupRoutes(apiMux)
-	} else {
-		slog.Info("Skipping ingest endpoint registration in local mode")
+	ingestHandler.SetupRoutes(apiMux)
+
+	// Add debug routes only in local mode
+	if cfg.Local {
+		debugHandler := handler.NewDebugHandler(contentExtractor)
+		debugHandler.SetupRoutes(apiMux)
 	}
-	
+
 	// Mount API routes under /api prefix
 	mux.Handle("/api/", http.StripPrefix("/api", apiMux))
 
