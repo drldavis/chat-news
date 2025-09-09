@@ -3,6 +3,7 @@ package service
 import (
 	"fmt"
 	"log"
+	"log/slog"
 	"strconv"
 	"sync"
 	"time"
@@ -27,6 +28,7 @@ type ArticleService struct {
 	userStore        *store.UserStore
 	hackerNewsClient *connection.HackerNewsClient
 	openaiClient     *connection.OpenAIClient
+	contentExtractor *connection.ContentExtractor
 }
 
 func NewArticleService(
@@ -34,12 +36,14 @@ func NewArticleService(
 	userStore *store.UserStore,
 	hackerNewsClient *connection.HackerNewsClient,
 	openaiClient *connection.OpenAIClient,
+	contentExtractor *connection.ContentExtractor,
 ) *ArticleService {
 	return &ArticleService{
 		articleStore:     articleStore,
 		userStore:        userStore,
 		hackerNewsClient: hackerNewsClient,
 		openaiClient:     openaiClient,
+		contentExtractor: contentExtractor,
 	}
 }
 
@@ -167,34 +171,65 @@ func (s *ArticleService) processStoryThreadSafe(story *connection.HNStory, respo
 		return nil
 	}
 
-	// Extract content from the web URL using OpenAI's web search
-	content, err := s.openaiClient.ExtractWebContent(story.URL)
+	// Extract content using Playwright + Readability
+	content, err := s.contentExtractor.ExtractArticleContent(story.URL)
 	if err != nil {
 		log.Printf("Failed to extract content for %s: %v", story.URL, err)
-		// Skip article if content extraction fails
+		// Skip article if extraction completely fails (network issues, etc.)
 		response.incrementSkipped()
 		return nil
 	}
-
-	// Generate LLM analysis
-	analysis, err := s.openaiClient.AnalyzeArticle(story.Title, content)
-	if err != nil {
-		return fmt.Errorf("failed to analyze article: %w", err)
+	
+	// Log extraction success/failure rates for monitoring
+	if content == "" {
+		slog.Warn("Content extraction returned empty content", "url", story.URL, "reason", "validation failed")
+	} else {
+		slog.Info("Content extraction successful", "url", story.URL, "content_length", len(content))
 	}
 
-	// Generate summary
-	summary, err := s.openaiClient.GenerateSummary(story.Title, content, analysis)
-	if err != nil {
-		return fmt.Errorf("failed to generate summary: %w", err)
+	// For articles with empty content, we'll still create the article record but skip LLM processing
+	// Analysis and summary will use fallbacks when needed
+	var analysis, summary string
+	
+	if content != "" {
+		// Generate LLM analysis
+		analysis, err = s.openaiClient.AnalyzeArticle(story.Title, content)
+		if err != nil {
+			return fmt.Errorf("failed to analyze article: %w", err)
+		}
+
+		// Generate summary
+		summary, err = s.openaiClient.GenerateSummary(story.Title, content, analysis)
+		if err != nil {
+			return fmt.Errorf("failed to generate summary: %w", err)
+		}
+	} else {
+		// For empty content, fallback to OpenAI web search for analysis and summary
+		slog.Info("Content extraction failed, falling back to OpenAI web search", "url", story.URL)
+		
+		// Generate analysis using OpenAI web search
+		analysis, err = s.openaiClient.AnalyzeArticleWithSearch(story.Title, story.URL)
+		if err != nil {
+			return fmt.Errorf("failed to analyze article: %w", err)
+		}
+
+		// Generate summary using OpenAI web search
+		summary, err = s.openaiClient.GenerateSummaryWithSearch(story.Title, story.URL)
+		if err != nil {
+			return fmt.Errorf("failed to generate summary: %w", err)
+		}
+		
+		slog.Info("OpenAI web search fallback completed successfully", "url", story.URL)
+		// Note: We still store empty content in the database, but we have proper analysis/summary
 	}
 
-	// Generate embeddings for content and analysis
-	embeddings, err := s.openaiClient.GetEmbeddings([]string{content, analysis})
+	// Generate embeddings for summary and analysis (summary captures main themes better than full content)
+	embeddings, err := s.openaiClient.GetEmbeddings([]string{summary, analysis})
 	if err != nil {
 		return fmt.Errorf("failed to generate embeddings: %w", err)
 	}
 
-	contentVector := types.Vector(embeddings[0])
+	summaryVector := types.Vector(embeddings[0])
 	analysisVector := types.Vector(embeddings[1])
 
 	// Create article request
@@ -208,7 +243,7 @@ func (s *ArticleService) processStoryThreadSafe(story *connection.HNStory, respo
 		Score:          story.Score,
 		Author:         story.By,
 		PublishedAt:    time.Unix(story.Time, 0),
-		ContentVector:  contentVector,
+		ContentVector:  summaryVector,
 		AnalysisVector: analysisVector,
 	}
 

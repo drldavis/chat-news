@@ -236,8 +236,8 @@ resource "google_cloud_run_service" "main" {
         
         resources {
           limits = {
-            cpu    = "1000m"
-            memory = "512Mi"
+            cpu    = "2000m"     # Increase CPU for Playwright rendering
+            memory = "2Gi"       # Increase memory for Chromium browser
           }
         }
       }

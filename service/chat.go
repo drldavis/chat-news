@@ -160,11 +160,20 @@ func (s *ChatService) ProcessChatMessage(ctx context.Context, userID, articleID,
 		return nil, fmt.Errorf("failed to store user message: %w", err)
 	}
 
-	// Create OpenAI request using web search approach from specs
-	prompt := s.buildChatPrompt(article, message, previousResponseID)
+	// Create OpenAI request - use web search fallback if content is empty
+	var response *connection.GenerateResponseResult
 
-	// Make OpenAI request (non-streaming for now - will add streaming later)
-	response, err := s.openaiClient.GenerateResponse(prompt)
+	if article.Content != "" {
+		// Use content-based method for articles with extracted content
+		prompt := s.buildChatPromptWithContent(article, message, previousResponseID)
+		response, err = s.openaiClient.GenerateResponseWithContent(prompt)
+		slog.Debug("Using stored content for chat response", "article_id", articleID, "content_length", len(article.Content))
+	} else {
+		// Fallback to web search when content extraction failed or content is empty
+		prompt := s.buildChatPromptWithWebSearch(article, message, previousResponseID)
+		response, err = s.openaiClient.GenerateResponse(prompt)
+		slog.Info("Using web search fallback for chat response", "article_id", articleID, "url", article.URL)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate AI response: %w", err)
 	}
@@ -198,8 +207,46 @@ type ChatMessageResponse struct {
 	ResponseID string `json:"response_id"` // OpenAI response ID for conversation threading
 }
 
-// buildChatPrompt creates the prompt for OpenAI using the web search strategy from specs
-func (s *ChatService) buildChatPrompt(article *types.Article, userMessage, previousResponseID string) string {
+// buildChatPromptWithContent creates the prompt for OpenAI using stored article content
+// Precondition: article.Content must not be empty (caller ensures this)
+func (s *ChatService) buildChatPromptWithContent(article *types.Article, userMessage, previousResponseID string) string {
+	contentSection := fmt.Sprintf(`
+Full Article Content:
+%s`, article.Content)
+
+	basePrompt := `You are an AI assistant helping users discuss and understand a specific news article. Your role is to:
+
+1. Answer questions about the provided article content accurately and thoughtfully
+2. Provide additional context or explanations when helpful
+3. Draw connections to related topics or implications
+4. Maintain focus on the article being discussed
+5. Be conversational and engaging while remaining informative
+
+Article Information:
+- Title: %s
+- URL: %s
+- Summary: %s%s
+
+Instructions:
+- Base your responses on the provided article content
+- If the article does not contain the answer to a question, say "The article does not provide that information."
+- If the question is unrelated to the article, politely explain that you can only discuss the provided article
+- Keep your responses concise and relevant
+
+User Question: %s`
+
+	prompt := fmt.Sprintf(basePrompt, article.Title, article.URL, article.Summary, contentSection, userMessage)
+
+	// TODO: Add previous_response_id support when OpenAI client supports it
+	if previousResponseID != "" {
+		prompt += fmt.Sprintf("\n\nPrevious conversation context (response ID: %s)", previousResponseID)
+	}
+
+	return prompt
+}
+
+// buildChatPromptWithWebSearch creates the prompt for OpenAI using web search to access the article
+func (s *ChatService) buildChatPromptWithWebSearch(article *types.Article, userMessage, previousResponseID string) string {
 	basePrompt := `You are an AI assistant helping users discuss and understand a specific news article. Your role is to:
 
 1. First, access and read the article at the provided URL using web search
@@ -209,20 +256,19 @@ func (s *ChatService) buildChatPrompt(article *types.Article, userMessage, previ
 5. Maintain focus on the article being discussed
 6. Be conversational and engaging while remaining informative
 
-Article to discuss:
+Article Information:
 - Title: %s
 - URL: %s
 - Summary: %s
 
-Notes:
-- Always refer to the article content when answering questions
-- If the article does not contain the answer, say "The article does not provide that information."
-- If the question is unrelated to the article, politely explain that you can only discuss the provided article.
-- Keep your responses concise and relevant.
+Instructions:
+- Use web search to access the full article content at the provided URL
+- Base your responses on the complete article content you retrieve
+- If you cannot access the article, base your response on the provided summary
+- If the question is unrelated to the article, politely explain that you can only discuss the provided article
+- Keep your responses concise and relevant
 
-User Question: %s
-
-Please read the article at the provided URL and then provide a helpful response.`
+User Question: %s`
 
 	prompt := fmt.Sprintf(basePrompt, article.Title, article.URL, article.Summary, userMessage)
 
