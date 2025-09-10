@@ -29,15 +29,18 @@ COPY --from=builder /go/bin/playwright /app/main ./
 COPY config.dev.json ./
 COPY frontend-nextjs/out ./frontend-nextjs/out
 
-# Install system dependencies and browsers using Go Playwright CLI
+# Install system dependencies first as root
 RUN apt-get update && apt-get install -y ca-certificates tzdata \
-    && ./playwright install --with-deps chromium \
+    && ./playwright install-deps chromium \
     && rm -rf /var/lib/apt/lists/*
 
-# Create non-root user for security
-RUN useradd -m -s /bin/bash appuser && \
-    chown -R appuser:appuser /root
+# Create non-root user and set permissions
+RUN useradd -m -s /bin/bash appuser \
+    && chown -R appuser:appuser /root
+
+# Switch to appuser and install browsers only (without deps)
 USER appuser
+RUN ./playwright install chromium
 
 # Expose port 8080
 EXPOSE 8080
