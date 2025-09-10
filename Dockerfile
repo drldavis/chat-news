@@ -24,20 +24,19 @@ FROM ubuntu:noble
 
 WORKDIR /root/
 
-# Copy the binary and playwright CLI from builder stage
-COPY --from=builder /app/main .
+# Install system dependencies first (changes rarely, good for caching)
+RUN apt-get update && apt-get install -y ca-certificates tzdata && rm -rf /var/lib/apt/lists/*
+
+# Copy playwright CLI and install browsers (changes rarely, good for caching)
 COPY --from=builder /go/bin/playwright .
+RUN ./playwright install chromium && ./playwright install-deps chromium
 
-# Install system dependencies and Playwright browsers with dependencies
-RUN apt-get update && apt-get install -y ca-certificates tzdata \
-    && ./playwright install --with-deps \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy the pre-built frontend from CI (expect it to be in the build context)
+# Copy static assets that change less frequently
+COPY config.dev.json ./
 COPY frontend-nextjs/out ./frontend-nextjs/out
 
-# Copy config file
-COPY config.dev.json ./
+# Copy the binary last (changes most frequently, worst for caching)
+COPY --from=builder /app/main .
 
 # Create non-root user for security
 RUN useradd -m -s /bin/bash appuser && \
