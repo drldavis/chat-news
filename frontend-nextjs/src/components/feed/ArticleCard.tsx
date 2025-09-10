@@ -8,6 +8,7 @@ import { ArrowTopRightOnSquareIcon, ChatBubbleBottomCenterTextIcon, ShareIcon } 
 import { formatDistanceToNow } from 'date-fns';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
+import { toast } from 'sonner';
 
 interface ArticleCardProps {
   article: Article;
@@ -21,7 +22,14 @@ export function ArticleCard({ article }: ArticleCardProps) {
 
   const handleChatClick = () => {
     if (!isAuthenticated) {
-      alert('Please sign in to chat about articles');
+      toast.info('Sign in to chat about this article', {
+        description: 'Create an account or sign in to start discussing articles with our AI assistant.',
+        action: {
+          label: 'Sign In',
+          onClick: () => router.push('/'),
+        },
+        duration: 8000,
+      });
       return;
     }
     

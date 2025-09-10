@@ -112,12 +112,14 @@ func (am *AuthMiddleware) validateFirebaseToken(token string) (string, string, e
 	return decodedToken.UID, email, nil
 }
 
-// OptionalAuth middleware that extracts user info if present but allows unauthenticated requests
-func (am *AuthMiddleware) OptionalAuth(next http.Handler) http.Handler {
+
+// SoftAuth middleware that allows no auth OR valid auth, but returns 401 for invalid/expired tokens
+// This is different from OptionalAuth which never returns auth errors
+func (am *AuthMiddleware) SoftAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authHeader := r.Header.Get("Authorization")
 		
-		// If no auth header, proceed without user context
+		// If no auth header, proceed without user context (same as OptionalAuth)
 		if authHeader == "" {
 			slog.Info("Request without authorization header",
 				"method", r.Method,
@@ -127,13 +129,13 @@ func (am *AuthMiddleware) OptionalAuth(next http.Handler) http.Handler {
 			return
 		}
 
-		// If auth header malformed, proceed without user context (don't reject)
+		// If auth header malformed, return 401 (different from OptionalAuth)
 		if !strings.HasPrefix(authHeader, "Bearer ") {
-			slog.Info("Request with invalid authorization header format",
+			slog.Warn("Request with invalid authorization header format",
 				"method", r.Method,
 				"path", r.URL.Path,
 				"remote_addr", r.RemoteAddr)
-			next.ServeHTTP(w, r)
+			http.Error(w, "Invalid authorization header format", http.StatusUnauthorized)
 			return
 		}
 
@@ -141,26 +143,26 @@ func (am *AuthMiddleware) OptionalAuth(next http.Handler) http.Handler {
 
 		firebaseUserID, email, err := am.validateFirebaseToken(token)
 		if err != nil {
-			slog.Info("Request with invalid Firebase token",
+			slog.Warn("Request with invalid Firebase token",
 				"method", r.Method,
 				"path", r.URL.Path,
 				"remote_addr", r.RemoteAddr,
 				"error", err)
-			next.ServeHTTP(w, r)
+			http.Error(w, "Invalid or expired token", http.StatusUnauthorized)
 			return
 		}
 
 		// Get or create the user in our database
 		user, err := am.userService.GetOrCreateUser(firebaseUserID, email)
 		if err != nil {
-			slog.Error("Failed to get or create user, proceeding without auth",
+			slog.Error("Failed to get or create user",
 				"firebase_user_id", firebaseUserID,
 				"email", email,
 				"method", r.Method,
 				"path", r.URL.Path,
 				"remote_addr", r.RemoteAddr,
 				"error", err)
-			next.ServeHTTP(w, r)
+			http.Error(w, "Failed to get or create user", http.StatusInternalServerError)
 			return
 		}
 

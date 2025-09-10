@@ -158,7 +158,7 @@ func main() {
 
 	ingestHandler := handler.NewIngestHandler(articleService, schedulerServiceEmail, oauth2Service, cfg)
 	feedHandler := handler.NewFeedHandler(articleService, cfg)
-	chatHandler := handler.NewChatHandler(chatService, corsConfig)
+	chatHandler := handler.NewChatHandler(chatService, userService, firebaseAuth, corsConfig)
 
 	// Initialize middleware
 	authMiddleware := middleware.NewAuthMiddleware(cfg, firebaseAuth, userService)

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { ChatMessage, WebSocketMessage, WebSocketResponse, ChatConnectionState } from '@/types/api';
+import { useAuth } from './useAuth';
 
 interface UseChatWebSocketProps {
   articleId: string;
@@ -31,6 +32,7 @@ export function useChatWebSocket({
   onHistory,
   onError
 }: UseChatWebSocketProps): UseChatWebSocketReturn {
+  const { token, isAuthenticated } = useAuth();
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [connectionState, setConnectionState] = useState<ChatConnectionState>('disconnected');
@@ -45,6 +47,14 @@ export function useChatWebSocket({
       return;
     }
 
+    // Check if user is authenticated
+    if (!isAuthenticated || !token) {
+      console.warn('Cannot connect to chat - user not authenticated');
+      setConnectionState('error');
+      onError?.('Authentication required for chat');
+      return;
+    }
+
     setConnectionState('connecting');
 
     try {
@@ -52,16 +62,16 @@ export function useChatWebSocket({
       wsRef.current = ws;
 
       ws.onopen = () => {
-        console.log('WebSocket connected');
+        console.log('WebSocket connected, sending authentication');
         setConnectionState('connecting'); // Still connecting until we get server confirmation
         setReconnectAttempts(0);
 
-        // Send join message
-        const joinMessage: WebSocketMessage = {
-          type: 'join',
-          user_id: userId
+        // Send authentication message first
+        const authMessage: WebSocketMessage = {
+          type: 'auth',
+          token: token
         };
-        ws.send(JSON.stringify(joinMessage));
+        ws.send(JSON.stringify(authMessage));
       };
 
       ws.onmessage = (event) => {
@@ -69,9 +79,21 @@ export function useChatWebSocket({
           const data: WebSocketResponse = JSON.parse(event.data);
           
           switch (data.type) {
+            case 'auth_success':
+              console.log('WebSocket authentication successful:', data);
+              // Still connecting until we get the connected message
+              break;
+              
             case 'connected':
               console.log('Chat session connected:', data);
               setConnectionState('connected'); // Now we're truly connected
+              
+              // Send join message after authentication is complete
+              const joinMessage: WebSocketMessage = {
+                type: 'join',
+                user_id: userId
+              };
+              ws.send(JSON.stringify(joinMessage));
               break;
               
             case 'response':
@@ -148,7 +170,7 @@ export function useChatWebSocket({
       console.error('Failed to create WebSocket:', error);
       setConnectionState('error');
     }
-  }, [articleId, userId, reconnectAttempts, onMessage, onHistory, onError]);
+  }, [articleId, userId, token, isAuthenticated, reconnectAttempts, onMessage, onHistory, onError]);
 
   const disconnect = useCallback(() => {
     if (reconnectTimeoutRef.current) {
