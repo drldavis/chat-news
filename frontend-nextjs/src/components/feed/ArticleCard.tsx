@@ -25,7 +25,7 @@ export function ArticleCard({ article }: ArticleCardProps) {
       return;
     }
     
-    router.push(`/chat/${article.id}`);
+    router.push(`/chat?articleId=${article.id}`);
   };
 
   const handleShareClick = async () => {
