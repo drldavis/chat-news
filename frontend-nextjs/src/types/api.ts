@@ -68,16 +68,17 @@ export interface ChatMessage {
 }
 
 export interface WebSocketMessage {
-  type: 'join' | 'message' | 'history' | 'question' | 'get_history';
+  type: 'auth' | 'join' | 'message' | 'history' | 'question' | 'get_history';
   content?: string;
   article_id?: string;
   user_id?: string;
   message?: string;
+  token?: string;
   previous_response_id?: string;
 }
 
 export interface WebSocketResponse {
-  type: 'message' | 'history' | 'error' | 'connected' | 'response';
+  type: 'auth_success' | 'message' | 'history' | 'error' | 'connected' | 'response';
   data?: ChatMessage | ChatMessage[];
   message?: string;
   message_id?: string;

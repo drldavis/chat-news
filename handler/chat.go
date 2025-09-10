@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"firebase.google.com/go/v4/auth"
 	"github.com/drldavis/chat-news/config"
 	"github.com/drldavis/chat-news/middleware"
 	"github.com/drldavis/chat-news/service"
@@ -20,13 +21,17 @@ import (
 type ChatHandler struct {
 	upgrader    websocket.Upgrader
 	chatService *service.ChatService
+	userService *service.UserService
+	authClient  *auth.Client
 	corsConfig  *config.CORSConfig
 }
 
 // NewChatHandler creates a new chat handler
-func NewChatHandler(chatService *service.ChatService, corsConfig *config.CORSConfig) *ChatHandler {
+func NewChatHandler(chatService *service.ChatService, userService *service.UserService, authClient *auth.Client, corsConfig *config.CORSConfig) *ChatHandler {
 	h := &ChatHandler{
 		chatService: chatService,
+		userService: userService,
+		authClient:  authClient,
 		corsConfig:  corsConfig,
 	}
 
@@ -46,7 +51,8 @@ type ChatMessage struct {
 	MessageID          string               `json:"message_id,omitempty"`
 	PreviousResponseID string               `json:"previous_response_id,omitempty"` // OpenAI response ID for conversation context
 	Message            string               `json:"message,omitempty"`
-	History            []ChatHistoryMessage `json:"history,omitempty"` // For structured history responses
+	Token              string               `json:"token,omitempty"`              // Auth token for authentication
+	History            []ChatHistoryMessage `json:"history,omitempty"`            // For structured history responses
 }
 
 // ChatHistoryMessage represents a single message in chat history
@@ -75,45 +81,120 @@ func (h *ChatHandler) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get user ID from auth context
-	userID, ok := middleware.GetUserIDFromContext(r.Context())
-	if !ok {
-		http.Error(w, "User ID not found in context", http.StatusUnauthorized)
-		return
-	}
-
-	// Upgrade HTTP connection to WebSocket
+	// Upgrade HTTP connection to WebSocket (no auth required at this stage)
 	conn, err := h.upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		slog.Error("Failed to upgrade WebSocket connection",
-			"user_id", userID,
 			"article_id", articleID,
 			"error", err)
 		return
 	}
 	defer conn.Close()
 
-	slog.Info("WebSocket connection established",
-		"user_id", userID,
+	slog.Info("WebSocket connection established, awaiting authentication",
 		"article_id", articleID)
 
-	// Send connection confirmation
-	// Note: Article details will be retrieved from service layer in Step 2
-	confirmResponse := ChatMessage{
-		Type:    "connected",
-		Message: fmt.Sprintf("Connected to article %s", articleID[:8]), // Placeholder until service integration
+	// Handle authentication and subsequent messages
+	h.handleAuthentication(conn, articleID)
+}
+
+// handleAuthentication waits for auth message and validates user before proceeding
+func (h *ChatHandler) handleAuthentication(conn *websocket.Conn, articleID string) {
+	// Set timeout for authentication (30 seconds)
+	conn.SetReadDeadline(time.Now().Add(30 * time.Second))
+	
+	var authMsg ChatMessage
+	err := conn.ReadJSON(&authMsg)
+	if err != nil {
+		slog.Warn("Failed to read authentication message",
+			"article_id", articleID,
+			"error", err)
+		h.sendError(conn, "AUTH_TIMEOUT", "Failed to receive authentication within timeout")
+		return
 	}
 
-	if err := conn.WriteJSON(confirmResponse); err != nil {
-		slog.Error("Failed to send connection confirmation",
-			"user_id", userID,
+	// Validate auth message
+	if authMsg.Type != "auth" {
+		slog.Warn("First message must be auth type",
+			"article_id", articleID,
+			"received_type", authMsg.Type)
+		h.sendError(conn, "AUTH_REQUIRED", "First message must be authentication")
+		return
+	}
+
+	if authMsg.Token == "" {
+		slog.Warn("Auth message missing token",
+			"article_id", articleID)
+		h.sendError(conn, "INVALID_AUTH", "Authentication token is required")
+		return
+	}
+
+	// Validate Firebase token
+	ctx := context.Background()
+	decodedToken, err := h.authClient.VerifyIDToken(ctx, authMsg.Token)
+	if err != nil {
+		slog.Warn("Invalid Firebase token in WebSocket auth",
+			"article_id", articleID,
+			"error", err)
+		h.sendError(conn, "INVALID_TOKEN", "Invalid or expired authentication token")
+		return
+	}
+
+	// Extract email from Firebase token
+	email, ok := decodedToken.Claims["email"].(string)
+	if !ok {
+		email = ""
+	}
+
+	// Get or create user in database
+	user, err := h.userService.GetOrCreateUser(decodedToken.UID, email)
+	if err != nil {
+		slog.Error("Failed to get or create user for WebSocket",
+			"firebase_user_id", decodedToken.UID,
+			"email", email,
+			"article_id", articleID,
+			"error", err)
+		h.sendError(conn, "USER_ERROR", "Failed to authenticate user")
+		return
+	}
+
+	slog.Info("WebSocket user authenticated successfully",
+		"user_id", user.ID,
+		"firebase_user_id", decodedToken.UID,
+		"email", email,
+		"article_id", articleID)
+
+	// Send authentication confirmation
+	authResponse := ChatMessage{
+		Type:    "auth_success",
+		Message: "Authentication successful",
+	}
+	if err := conn.WriteJSON(authResponse); err != nil {
+		slog.Error("Failed to send auth confirmation",
+			"user_id", user.ID,
 			"article_id", articleID,
 			"error", err)
 		return
 	}
 
-	// Handle WebSocket messages
-	h.handleMessages(conn, userID, articleID)
+	// Send connection confirmation
+	confirmResponse := ChatMessage{
+		Type:    "connected",
+		Message: fmt.Sprintf("Connected to article %s", articleID[:8]),
+	}
+	if err := conn.WriteJSON(confirmResponse); err != nil {
+		slog.Error("Failed to send connection confirmation",
+			"user_id", user.ID,
+			"article_id", articleID,
+			"error", err)
+		return
+	}
+
+	// Remove read deadline for regular message handling
+	conn.SetReadDeadline(time.Time{})
+
+	// Now handle regular chat messages
+	h.handleMessages(conn, user.ID, articleID)
 }
 
 // handleMessages processes incoming WebSocket messages
@@ -309,6 +390,10 @@ func (h *ChatHandler) validateChatMessage(msg ChatMessage) error {
 	}
 
 	switch msg.Type {
+	case "auth":
+		if strings.TrimSpace(msg.Token) == "" {
+			return fmt.Errorf("auth message must include token")
+		}
 	case "join":
 		// Join message doesn't need additional validation
 	case "question":
@@ -326,8 +411,8 @@ func (h *ChatHandler) validateChatMessage(msg ChatMessage) error {
 
 // SetupRoutes registers the chat handler routes
 func (h *ChatHandler) SetupRoutes(mux *http.ServeMux, authMiddleware *middleware.AuthMiddleware) {
-	// WebSocket endpoint requires authentication
-	mux.Handle("/ws/chat/", authMiddleware.RequireAuth(http.HandlerFunc(h.HandleWebSocket)))
+	// WebSocket endpoint handles authentication post-connection
+	mux.Handle("/ws/chat/", http.HandlerFunc(h.HandleWebSocket))
 }
 
 // checkOrigin validates WebSocket connection origins for security

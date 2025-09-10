@@ -1,9 +1,24 @@
 import { FeedResponse, FeedParams } from '@/types/api';
+import { auth } from './firebase';
 
 const API_BASE_URL = process.env.NODE_ENV === 'development' ? 'http://localhost:8080' : '';
 
+/**
+ * API Client with automatic token refresh and retry logic
+ * 
+ * Handles three scenarios for expired tokens:
+ * 1. No token provided → continues without auth (anonymous user)
+ * 2. Valid token → continues with user context  
+ * 3. Invalid/expired token → attempts refresh, retries request, or throws AuthError
+ */
 export class ApiClient {
   private token: string | null = null;
+  // Prevents multiple simultaneous token refresh attempts
+  private refreshingToken: Promise<string | null> | null = null;
+
+  // =============================================================================
+  // TOKEN MANAGEMENT
+  // =============================================================================
 
   setToken(token: string) {
     this.token = token;
@@ -13,12 +28,67 @@ export class ApiClient {
     this.token = null;
   }
 
+  /**
+   * Get a fresh token from Firebase with deduplication
+   * If multiple requests need token refresh simultaneously, they'll share the same promise
+   */
+  private async getRefreshToken(): Promise<string | null> {
+    if (this.refreshingToken) {
+      return this.refreshingToken;
+    }
+
+    this.refreshingToken = this.doRefreshToken();
+    const result = await this.refreshingToken;
+    this.refreshingToken = null;
+    return result;
+  }
+
+  /**
+   * Actually perform the token refresh via Firebase
+   */
+  private async doRefreshToken(): Promise<string | null> {
+    try {
+      if (!auth?.currentUser) {
+        console.warn('No current user available for token refresh');
+        return null;
+      }
+
+      // Force refresh the token (true = force refresh)
+      const freshToken = await auth.currentUser.getIdToken(true);
+      this.setToken(freshToken);
+      return freshToken;
+    } catch (error) {
+      console.error('Token refresh failed:', error);
+      return null;
+    }
+  }
+
+  // =============================================================================
+  // HTTP REQUEST HANDLING WITH RETRY LOGIC  
+  // =============================================================================
+
+  /**
+   * Core request method with automatic token refresh and retry logic
+   * 
+   * @param endpoint - API endpoint (e.g., '/api/feed')
+   * @param options - Fetch options (method, body, etc.)
+   * @param retryCount - Current retry attempt (internal use)
+   * 
+   * Flow:
+   * 1. Make request with current token
+   * 2. If 401 and retries remaining: refresh token + retry
+   * 3. If token refresh fails: throw AuthError (triggers logout)
+   * 4. Otherwise: throw ApiError for other HTTP errors
+   */
   private async request<T>(
     endpoint: string,
-    options: RequestInit = {}
+    options: RequestInit = {},
+    retryCount: number = 0
   ): Promise<T> {
+    const maxRetries = 2;
     const url = `${API_BASE_URL}${endpoint}`;
     
+    // Setup request headers
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       ...(options.headers as Record<string, string>),
@@ -35,6 +105,22 @@ export class ApiClient {
         headers,
       });
 
+      // Handle 401 Unauthorized with token refresh and retry
+      if (response.status === 401 && retryCount < maxRetries) {
+        console.log(`401 error, attempting token refresh (attempt ${retryCount + 1}/${maxRetries})`);
+        
+        const freshToken = await this.getRefreshToken();
+        if (freshToken) {
+          console.log('Token refreshed successfully, retrying request');
+          // Recursive retry with fresh token
+          return this.request<T>(endpoint, options, retryCount + 1);
+        } else {
+          // Token refresh failed - this means the user needs to re-authenticate
+          throw new AuthError('Failed to refresh authentication token', 401);
+        }
+      }
+
+      // Handle other HTTP errors
       if (!response.ok) {
         const errorText = await response.text();
         throw new ApiError(`HTTP ${response.status}: ${errorText}`, response.status);
@@ -42,15 +128,24 @@ export class ApiClient {
 
       return await response.json();
     } catch (error) {
-      if (error instanceof ApiError) {
+      // Re-throw our custom errors as-is
+      if (error instanceof ApiError || error instanceof AuthError) {
         throw error;
       }
+      // Wrap network/fetch errors
       throw new ApiError(`Network error: ${(error as Error).message}`, 0);
     }
   }
 
 
-  // Feed endpoints
+  // =============================================================================
+  // PUBLIC API ENDPOINTS
+  // =============================================================================
+
+  /**
+   * Get feed articles with optional pagination
+   * Supports both authenticated (personalized) and anonymous (top stories) users
+   */
   async getFeed(params: FeedParams = {}): Promise<FeedResponse> {
     const searchParams = new URLSearchParams();
     
@@ -63,13 +158,21 @@ export class ApiClient {
     return this.request<FeedResponse>(endpoint);
   }
 
-  // Health check
+  /**
+   * Health check endpoint - no authentication required
+   */
   async getHealth(): Promise<{ status: string }> {
     return this.request<{ status: string }>('/api/health');
   }
 }
 
-// Custom error class
+// =============================================================================
+// ERROR CLASSES
+// =============================================================================
+
+/**
+ * Standard API error for HTTP failures (4xx, 5xx responses)
+ */
 export class ApiError extends Error {
   constructor(message: string, public status: number) {
     super(message);
@@ -77,5 +180,19 @@ export class ApiError extends Error {
   }
 }
 
-// Singleton instance
+/**
+ * Authentication error - indicates persistent token issues that require re-login
+ * Thrown when token refresh fails after multiple attempts
+ */
+export class AuthError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+    this.name = 'AuthError';
+  }
+}
+
+// =============================================================================
+// SINGLETON INSTANCE
+// =============================================================================
+
 export const apiClient = new ApiClient();

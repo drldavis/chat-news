@@ -26,6 +26,7 @@ interface AuthContextType extends AuthState {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  clearAuthState: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -142,6 +143,17 @@ export function useAuthProvider() {
     }
   }, []);
 
+  const clearAuthState = useCallback(() => {
+    // Force clear auth state without Firebase signout (for when tokens are persistently invalid)
+    apiClient.clearToken();
+    setAuthState({
+      user: null,
+      token: null,
+      isAuthenticated: false,
+      loading: false,
+    });
+  }, []);
+
   return {
     ...authState,
     signInWithGoogle: handleSignInWithGoogle,
@@ -149,5 +161,6 @@ export function useAuthProvider() {
     signInWithEmail: handleSignInWithEmail,
     signUpWithEmail: handleSignUpWithEmail,
     logout,
+    clearAuthState,
   };
 }

@@ -80,8 +80,8 @@ func (h *FeedHandler) GetFeed(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *FeedHandler) SetupRoutes(mux *http.ServeMux, authMiddleware *middleware.AuthMiddleware) {
-	// Use optional auth to support both authenticated and unauthenticated requests
-	mux.Handle("/feed", authMiddleware.OptionalAuth(http.HandlerFunc(h.GetFeed)))
+	// Use soft auth to return 401 for expired tokens while allowing anonymous access
+	mux.Handle("/feed", authMiddleware.SoftAuth(http.HandlerFunc(h.GetFeed)))
 }
 
 // parseLimit parses and validates the limit parameter
