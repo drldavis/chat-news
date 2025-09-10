@@ -14,7 +14,10 @@ COPY . .
 
 # Install playwright CLI with matching version from go.mod
 RUN PWGO_VER=$(grep -oE "playwright-community/playwright-go v[0-9.]+\.[0-9]+" /app/go.mod | sed 's/.*v/v/') \
-    && go install github.com/playwright-community/playwright-go/cmd/playwright@${PWGO_VER}
+    && echo "Installing Playwright CLI version: $PWGO_VER" \
+    && go install github.com/playwright-community/playwright-go/cmd/playwright@${PWGO_VER} \
+    && ls -la /go/bin/playwright \
+    && /go/bin/playwright --version
 
 # Build the application
 RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o main .
@@ -24,20 +27,33 @@ FROM ubuntu:noble
 
 WORKDIR /root/
 
-# Copy the binary and playwright CLI from builder stage
-COPY --from=builder /app/main .
-COPY --from=builder /go/bin/playwright .
+# Install system dependencies first (changes rarely, good for caching)
+RUN apt-get update && apt-get install -y ca-certificates tzdata nodejs npm && rm -rf /var/lib/apt/lists/*
 
-# Install system dependencies and Playwright browsers with dependencies
-RUN apt-get update && apt-get install -y ca-certificates tzdata \
-    && ./playwright install --with-deps \
-    && rm -rf /var/lib/apt/lists/*
+# Set environment variables for Playwright
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
-# Copy the pre-built frontend from CI (expect it to be in the build context)
+# Install Playwright Node.js version (what the Go library actually needs)
+RUN echo "Installing Playwright Node.js version..." \
+    && npm install -g playwright@1.52.0 \
+    && echo "Installing Chromium browser and dependencies..." \
+    && playwright install chromium \
+    && playwright install-deps chromium \
+    && echo "Verifying installation..." \
+    && ls -la ~/.cache/ms-playwright/ || ls -la /root/.cache/ms-playwright/ || echo "Cache directory not found" \
+    && playwright --version \
+    && echo "Playwright Node.js installation complete"
+
+# Also copy the Go playwright CLI for completeness
+COPY --from=builder /go/bin/playwright ./playwright-go
+
+# Copy static assets that change less frequently
+COPY config.dev.json ./
 COPY frontend-nextjs/out ./frontend-nextjs/out
 
-# Copy config file
-COPY config.dev.json ./
+# Copy the binary last (changes most frequently, worst for caching)
+COPY --from=builder /app/main .
 
 # Create non-root user for security
 RUN useradd -m -s /bin/bash appuser && \
