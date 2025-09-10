@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { apiClient } from '@/lib/api';
 import { Article } from '@/types/api';
@@ -23,8 +23,8 @@ interface ChatPageState {
 }
 
 export default function ChatPage() {
-  const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user, isAuthenticated, loading: authLoading } = useAuth();
   const [pageState, setPageState] = useState<ChatPageState>({
     article: null,
@@ -32,7 +32,7 @@ export default function ChatPage() {
     error: null
   });
 
-  const articleId = params.articleId as string;
+  const articleId = searchParams.get('articleId');
 
   useEffect(() => {
     async function fetchArticle() {
