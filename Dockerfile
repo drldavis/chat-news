@@ -27,7 +27,7 @@ COPY --from=builder /go/bin/playwright /app/main ./
 
 # Copy static assets
 COPY config.dev.json ./
-COPY frontend-nextjs/out ./frontend-nextjs/out
+COPY frontend/dist ./frontend/dist
 
 # Install system dependencies first as root
 RUN apt-get update && apt-get install -y ca-certificates tzdata \
