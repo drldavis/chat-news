@@ -187,7 +187,7 @@ func main() {
 	mux.Handle("/api/", http.StripPrefix("/api", apiMux))
 
 	// Serve Vite static assets
-	fs := http.FileServer(http.Dir("./frontend-nextjs/dist/"))
+	fs := http.FileServer(http.Dir("./frontend/dist/"))
 	mux.Handle("/assets/", fs)
 	mux.Handle("/favicon.ico", fs)
 
@@ -198,7 +198,7 @@ func main() {
 			http.NotFound(w, r)
 			return
 		}
-		http.ServeFile(w, r, "./frontend-nextjs/dist/index.html")
+		http.ServeFile(w, r, "./frontend/dist/index.html")
 	})
 
 	corsHandler := middleware.CORSMiddleware(corsConfig)(mux)

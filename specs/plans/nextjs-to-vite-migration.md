@@ -87,7 +87,7 @@ This plan outlines migrating from Next.js 15 (with problematic static export) to
 
 1. **Restructure directories**:
    ```
-   frontend-nextjs/
+   frontend/
    ├── src/
    │   ├── main.tsx              # New entry point
    │   ├── App.tsx               # New root component with router
@@ -163,7 +163,7 @@ This plan outlines migrating from Next.js 15 (with problematic static export) to
 1. **Update Go backend `main.go`**:
    ```go
    // Change static file serving
-   fs := http.FileServer(http.Dir("./frontend-nextjs/dist/"))
+   fs := http.FileServer(http.Dir("./frontend/dist/"))
    mux.Handle("/assets/", fs)
    mux.Handle("/favicon.ico", fs)
    
@@ -173,7 +173,7 @@ This plan outlines migrating from Next.js 15 (with problematic static export) to
            http.NotFound(w, r)
            return
        }
-       http.ServeFile(w, r, "./frontend-nextjs/dist/index.html")
+       http.ServeFile(w, r, "./frontend/dist/index.html")
    })
    ```
 
@@ -182,20 +182,20 @@ This plan outlines migrating from Next.js 15 (with problematic static export) to
    # In .github/workflows/deploy-dev.yml
    - name: Build frontend
      run: npm run build
-     working-directory: ./frontend-nextjs
+     working-directory: ./frontend
    
    # Update cache paths
    - name: Cache frontend build
      uses: actions/cache@v4
      with:
-       path: frontend-nextjs/dist  # Changed from 'out' to 'dist'
+       path: frontend/dist  # Changed from 'out' to 'dist'
    ```
 
 ### Phase 6: Testing & Validation (30 minutes)
 
 1. **Local testing**:
    ```bash
-   cd frontend-nextjs
+   cd frontend
    npm run dev     # Test dev server
    npm run build   # Test production build
    npm run preview # Test production locally

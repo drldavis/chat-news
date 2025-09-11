@@ -149,14 +149,14 @@ Frontend Firebase configuration is managed via Terraform and committed to the re
 **Workflow:**
 1. Make infrastructure changes with Terraform
 2. Run `terraform apply` (automatically generates frontend config via post-apply hook)  
-3. Commit the updated `frontend-nextjs/.env.local` file
+3. Commit the updated `frontend/.env.local` file
 4. CI/CD uses the committed configuration (no secrets or external dependencies)
 
 **Manual generation:**
 ```bash
 # If needed, manually generate frontend config:
 ./scripts/setup-frontend-env.sh dev   # or 'prod'
-git add frontend-nextjs/.env.local
+git add frontend/.env.local
 git commit -m "Update frontend config from Terraform"
 ```
 
