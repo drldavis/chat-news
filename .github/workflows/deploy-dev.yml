@@ -65,9 +65,7 @@ jobs:
 
       - name: Set environment config  
         run: |
-          cp frontend/.env.local.dev frontend/.env.local
-          # Update environment variables for Vite naming convention
-          sed -i 's/NEXT_PUBLIC_/VITE_/g' frontend/.env.local
+          cp frontend/.env.dev frontend/.env.local
 
       - name: Build Vite frontend
         run: npm run build

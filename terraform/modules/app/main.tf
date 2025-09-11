@@ -502,7 +502,7 @@ resource "null_resource" "update_frontend_config" {
   provisioner "local-exec" {
     # Navigate to project root (two levels up from terraform/modules/app)
     working_dir = "../../.."
-    command     = "./scripts/setup-frontend-env.sh ${var.environment}"
+    command     = "./scripts/setup-frontend-env.sh ${var.environment}${var.environment == "dev" ? " && ./scripts/setup-frontend-env.sh local" : ""}"
   }
 
   # Only run this after Firebase resources are created
