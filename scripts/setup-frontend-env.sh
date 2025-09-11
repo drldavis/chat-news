@@ -6,7 +6,7 @@
 set -e
 
 ENVIRONMENT=${1:-dev}
-FRONTEND_DIR="./frontend-nextjs"
+FRONTEND_DIR="./frontend"
 TERRAFORM_DIR="./terraform/environments/$ENVIRONMENT"
 
 echo "Setting up frontend environment for: $ENVIRONMENT"
@@ -15,6 +15,11 @@ echo "Setting up frontend environment for: $ENVIRONMENT"
 if [ ! -d "$FRONTEND_DIR" ]; then
     echo "Error: Frontend directory not found. Are you running this from the project root?"
     exit 1
+fi
+
+# For local environment, use dev Terraform config but localhost API
+if [ "$ENVIRONMENT" = "local" ]; then
+    TERRAFORM_DIR="./terraform/environments/dev"
 fi
 
 # Check if terraform directory exists
@@ -59,13 +64,15 @@ fi
 echo "✓ Retrieved Firebase configuration from Terraform"
 
 # Create environment-specific .env file
-ENV_FILE="$FRONTEND_DIR/.env.local.$ENVIRONMENT"
+ENV_FILE="$FRONTEND_DIR/.env.$ENVIRONMENT"
 
 echo "Creating $ENV_FILE..."
 
 # Set API base URL based on environment
 if [ "$ENVIRONMENT" = "prod" ]; then
     API_BASE_URL="https://chatnews-prod-r2l4qevbiq-uc.a.run.app"
+elif [ "$ENVIRONMENT" = "local" ]; then
+    API_BASE_URL="http://localhost:8080"
 else
     API_BASE_URL="https://chatnews-dev-r2l4qevbiq-uc.a.run.app"
 fi
@@ -75,11 +82,14 @@ cat > "$ENV_FILE" << EOF
 # Environment: $ENVIRONMENT
 # Generated: $(date)
 
-NEXT_PUBLIC_FIREBASE_API_KEY=$API_KEY
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=$AUTH_DOMAIN
+VITE_FIREBASE_API_KEY=$API_KEY
+VITE_FIREBASE_AUTH_DOMAIN=$AUTH_DOMAIN
+VITE_FIREBASE_PROJECT_ID=chat-news-466102
+VITE_FIREBASE_MESSAGING_SENDER_ID=998911278481
+VITE_FIREBASE_APP_ID=1:998911278481:web:1c1821be8a33dd6c762e30
 
 # API Configuration
-NEXT_PUBLIC_API_BASE_URL=$API_BASE_URL
+VITE_API_BASE_URL=$API_BASE_URL
 EOF
 
 echo "✅ Frontend environment configured successfully!"
