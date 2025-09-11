@@ -1,7 +1,5 @@
-'use client';
-
 import { useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { apiClient } from '@/lib/api';
 import { Article } from '@/types/api';
@@ -23,8 +21,9 @@ interface ChatPageState {
 }
 
 export default function ChatPage() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
+  console.log('ChatPage: Vite version - query params working!');
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user, isAuthenticated, loading: authLoading } = useAuth();
   const [pageState, setPageState] = useState<ChatPageState>({
     article: null,
@@ -35,8 +34,16 @@ export default function ChatPage() {
   const articleId = searchParams.get('articleId');
 
   useEffect(() => {
+    console.log('Chat page useEffect triggered:', { 
+      articleId, 
+      authLoading, 
+      isAuthenticated, 
+      user: user?.uid 
+    });
+
     async function fetchArticle() {
       if (!articleId) {
+        console.log('No articleId provided');
         setPageState({
           article: null,
           loading: false,
@@ -78,12 +85,16 @@ export default function ChatPage() {
     }
 
     if (!authLoading && isAuthenticated) {
+      console.log('User authenticated, fetching article');
       fetchArticle();
     } else if (!authLoading && !isAuthenticated) {
       // Redirect to home if not authenticated
-      router.push('/');
+      console.log('User not authenticated, redirecting to home');
+      navigate('/');
+    } else {
+      console.log('Still loading auth state');
     }
-  }, [articleId, authLoading, isAuthenticated, router]);
+  }, [articleId, authLoading, isAuthenticated, navigate]);
 
   const handleRetry = () => {
     setPageState(prev => ({ ...prev, loading: true, error: null }));
@@ -92,7 +103,7 @@ export default function ChatPage() {
   };
 
   const handleBackToFeed = () => {
-    router.push('/');
+    navigate('/');
   };
 
   // Show loading while auth is initializing

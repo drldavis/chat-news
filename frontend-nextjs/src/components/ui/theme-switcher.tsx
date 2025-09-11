@@ -1,4 +1,3 @@
-'use client';
 
 import React, { useState } from 'react';
 import { useTheme, themes, type ThemeName } from '@/contexts/ThemeContext';

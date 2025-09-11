@@ -1,4 +1,3 @@
-'use client';
 
 import { ChatMessage } from '@/types/api';
 import { Card } from '@/components/ui/card';

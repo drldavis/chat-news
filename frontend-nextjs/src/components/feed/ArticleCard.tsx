@@ -1,12 +1,10 @@
-'use client';
-
 import { Article } from '@/types/api';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ArrowTopRightOnSquareIcon, ChatBubbleBottomCenterTextIcon, ShareIcon } from '@heroicons/react/24/outline';
 import { formatDistanceToNow } from 'date-fns';
-import { useRouter } from 'next/navigation';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 
@@ -15,7 +13,7 @@ interface ArticleCardProps {
 }
 
 export function ArticleCard({ article }: ArticleCardProps) {
-  const router = useRouter();
+  const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
   const publishedDate = new Date(article.published_at);
   const timeAgo = formatDistanceToNow(publishedDate, { addSuffix: true });
@@ -26,14 +24,14 @@ export function ArticleCard({ article }: ArticleCardProps) {
         description: 'Create an account or sign in to start discussing articles with our AI assistant.',
         action: {
           label: 'Sign In',
-          onClick: () => router.push('/'),
+          onClick: () => navigate('/'),
         },
         duration: 8000,
       });
       return;
     }
     
-    router.push(`/chat?articleId=${article.id}`);
+    navigate(`/chat?articleId=${article.id}`);
   };
 
   const handleShareClick = async () => {

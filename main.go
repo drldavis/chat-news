@@ -186,9 +186,9 @@ func main() {
 	// Mount API routes under /api prefix
 	mux.Handle("/api/", http.StripPrefix("/api", apiMux))
 
-	// Serve Next.js static assets
-	fs := http.FileServer(http.Dir("./frontend-nextjs/out/"))
-	mux.Handle("/_next/", fs)
+	// Serve Vite static assets
+	fs := http.FileServer(http.Dir("./frontend-nextjs/dist/"))
+	mux.Handle("/assets/", fs)
 	mux.Handle("/favicon.ico", fs)
 
 	// Catch-all: serve index.html for any unmatched GET request (SPA routing)
@@ -198,7 +198,7 @@ func main() {
 			http.NotFound(w, r)
 			return
 		}
-		http.ServeFile(w, r, "./frontend-nextjs/out/index.html")
+		http.ServeFile(w, r, "./frontend-nextjs/dist/index.html")
 	})
 
 	corsHandler := middleware.CORSMiddleware(corsConfig)(mux)

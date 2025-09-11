@@ -1,11 +1,9 @@
-'use client';
-
 import { useAuth } from '@/hooks/useAuth';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { Header } from '@/components/layout/Header';
 import { FeedContainer } from '@/components/feed/FeedContainer';
 
-export default function Home() {
+export default function HomePage() {
   const { isAuthenticated } = useAuth();
 
   if (!isAuthenticated) {

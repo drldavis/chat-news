@@ -1,4 +1,3 @@
-'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { ChatMessage, WebSocketMessage, WebSocketResponse, ChatConnectionState } from '@/types/api';
@@ -21,7 +20,7 @@ interface UseChatWebSocketReturn {
   disconnect: () => void;
 }
 
-const WS_URL = process.env.NODE_ENV === 'development' 
+const WS_URL = import.meta.env.DEV 
   ? 'ws://localhost:8080' 
   : 'wss://api.mychatnews.com';
 
