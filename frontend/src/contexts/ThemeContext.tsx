@@ -14,7 +14,7 @@ export interface Theme {
   };
 }
 
-export const themes: Record<ThemeName, Theme> = {
+const themes: Record<ThemeName, Theme> = {
   light: {
     name: 'light',
     displayName: 'Light',
@@ -113,3 +113,5 @@ export function useTheme() {
   }
   return context;
 }
+
+export { themes };

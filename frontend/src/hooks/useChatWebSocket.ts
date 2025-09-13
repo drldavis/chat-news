@@ -249,7 +249,7 @@ export function useChatWebSocket({
     return () => {
       disconnect();
     };
-  }, [articleId]); // Remove connect and disconnect from dependencies
+  }, [articleId, connect, disconnect]);
 
   // Cleanup on unmount
   useEffect(() => {
