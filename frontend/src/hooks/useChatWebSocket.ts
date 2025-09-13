@@ -20,9 +20,20 @@ interface UseChatWebSocketReturn {
   disconnect: () => void;
 }
 
-const WS_URL = import.meta.env.DEV 
-  ? 'ws://localhost:8080' 
-  : 'wss://api.mychatnews.com';
+const getWebSocketUrl = () => {
+  if (import.meta.env.DEV) {
+    return 'ws://localhost:8080';
+  }
+  
+  const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
+  if (apiBaseUrl) {
+    return apiBaseUrl.replace(/^http/, 'ws');
+  }
+  
+  return 'wss://api.mychatnews.com'; // fallback
+};
+
+const WS_URL = getWebSocketUrl();
 
 export function useChatWebSocket({
   articleId,
