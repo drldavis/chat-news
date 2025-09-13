@@ -29,6 +29,9 @@ yarn-error.log*
 .next/
 out/
 
+# Vite
+frontend/.vite/
+
 # Go
 *.exe
 *.exe~

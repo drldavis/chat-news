@@ -94,7 +94,7 @@ export default function ChatPage() {
     } else {
       console.log('Still loading auth state');
     }
-  }, [articleId, authLoading, isAuthenticated, navigate]);
+  }, [articleId, authLoading, isAuthenticated, navigate, user?.uid]);
 
   const handleRetry = () => {
     setPageState(prev => ({ ...prev, loading: true, error: null }));
