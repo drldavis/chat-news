@@ -52,6 +52,35 @@ export function useChatWebSocket({
   const MAX_RECONNECT_ATTEMPTS = 5;
   const RECONNECT_INTERVAL = 3000;
 
+  // Promise-based connection waiting utility
+  const waitForOpenConnection = useCallback((socket: WebSocket): Promise<void> => {
+    return new Promise((resolve, reject) => {
+      if (socket.readyState === WebSocket.OPEN) {
+        resolve();
+      } else if (socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
+        reject(new Error('WebSocket is closed or closing'));
+      } else {
+        const handleOpen = () => {
+          socket.removeEventListener('open', handleOpen);
+          socket.removeEventListener('error', handleError);
+          socket.removeEventListener('close', handleError);
+          resolve();
+        };
+        
+        const handleError = () => {
+          socket.removeEventListener('open', handleOpen);
+          socket.removeEventListener('error', handleError);
+          socket.removeEventListener('close', handleError);
+          reject(new Error('WebSocket connection failed'));
+        };
+        
+        socket.addEventListener('open', handleOpen);
+        socket.addEventListener('error', handleError);
+        socket.addEventListener('close', handleError);
+      }
+    });
+  }, []);
+
   const connect = useCallback(() => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       return;
@@ -200,9 +229,9 @@ export function useChatWebSocket({
     setReconnectAttempts(0);
   }, []);
 
-  const sendMessage = useCallback((message: string, previousResponseId?: string) => {
-    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
-      console.warn('WebSocket not connected');
+  const sendMessage = useCallback(async (message: string, previousResponseId?: string) => {
+    if (!wsRef.current) {
+      console.warn('WebSocket not available');
       return;
     }
 
@@ -217,28 +246,41 @@ export function useChatWebSocket({
     };
     setMessages(prev => [...prev, userMessage]);
 
-    // Send message through WebSocket
-    const wsMessage: WebSocketMessage = {
-      type: 'question',
-      message,
-      previous_response_id: previousResponseId
-    };
-    
-    wsRef.current.send(JSON.stringify(wsMessage));
-  }, [articleId, userId]);
+    try {
+      await waitForOpenConnection(wsRef.current);
+      
+      // Send message through WebSocket
+      const wsMessage: WebSocketMessage = {
+        type: 'question',
+        message,
+        previous_response_id: previousResponseId
+      };
+      
+      wsRef.current.send(JSON.stringify(wsMessage));
+    } catch (error) {
+      console.error('Failed to send message - WebSocket not ready:', error);
+      // TODO: Could implement retry logic or show error to user
+    }
+  }, [articleId, userId, waitForOpenConnection]);
 
-  const requestHistory = useCallback(() => {
-    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
-      console.warn('WebSocket not ready for history request, readyState:', wsRef.current?.readyState);
+  const requestHistory = useCallback(async () => {
+    if (!wsRef.current) {
+      console.warn('WebSocket not available for history request');
       return;
     }
 
-    const historyMessage: WebSocketMessage = {
-      type: 'get_history'
-    };
-    
-    wsRef.current.send(JSON.stringify(historyMessage));
-  }, []);
+    try {
+      await waitForOpenConnection(wsRef.current);
+      
+      const historyMessage: WebSocketMessage = {
+        type: 'get_history'
+      };
+      
+      wsRef.current.send(JSON.stringify(historyMessage));
+    } catch (error) {
+      console.error('Failed to request history - WebSocket not ready:', error);
+    }
+  }, [waitForOpenConnection]);
 
   // Auto-connect when articleId changes
   useEffect(() => {

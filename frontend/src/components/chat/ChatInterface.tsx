@@ -81,8 +81,8 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
     }
   }, [connectionState, requestHistory]);
 
-  const handleSendMessage = (message: string) => {
-    sendMessage(message, previousResponseId);
+  const handleSendMessage = async (message: string) => {
+    await sendMessage(message, previousResponseId);
   };
 
   const handleRetryConnection = () => {
