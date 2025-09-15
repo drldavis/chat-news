@@ -70,14 +70,37 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
   useEffect(() => {
     if (connectionState === 'connected') {
       setIsLoadingHistory(true);
-      requestHistory();
+      
+      // Use a flag to prevent duplicate requests
+      let cancelled = false;
+      
+      const loadHistory = async () => {
+        try {
+          if (!cancelled) {
+            await requestHistory();
+          }
+        } catch (error) {
+          console.error('History request failed:', error);
+        } finally {
+          if (!cancelled) {
+            setIsLoadingHistory(false);
+          }
+        }
+      };
+      
+      loadHistory();
       
       // Fallback timeout in case history response never comes
       const timeout = setTimeout(() => {
-        setIsLoadingHistory(false);
+        if (!cancelled) {
+          setIsLoadingHistory(false);
+        }
       }, 3000);
       
-      return () => clearTimeout(timeout);
+      return () => {
+        cancelled = true;
+        clearTimeout(timeout);
+      };
     }
   }, [connectionState, requestHistory]);
 
