@@ -68,16 +68,23 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
 
   // Request chat history when connected
   useEffect(() => {
+    console.log('🔍 [DEBUG] ChatInterface history effect triggered, connectionState:', connectionState, 'timestamp:', Date.now());
+    
     if (connectionState === 'connected') {
+      console.log('🔍 [DEBUG] Connection is ready, requesting history');
       setIsLoadingHistory(true);
       requestHistory();
       
       // Fallback timeout in case history response never comes
       const timeout = setTimeout(() => {
+        console.log('🔍 [DEBUG] History request timeout, setting loading to false');
         setIsLoadingHistory(false);
       }, 3000);
       
-      return () => clearTimeout(timeout);
+      return () => {
+        console.log('🔍 [DEBUG] Cleaning up history effect');
+        clearTimeout(timeout);
+      };
     }
   }, [connectionState, requestHistory]);
 

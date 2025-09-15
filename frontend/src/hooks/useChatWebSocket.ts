@@ -14,8 +14,8 @@ interface UseChatWebSocketProps {
 interface UseChatWebSocketReturn {
   connectionState: ChatConnectionState;
   messages: ChatMessage[];
-  sendMessage: (message: string, previousResponseId?: string) => void;
-  requestHistory: () => void;
+  sendMessage: (message: string, previousResponseId?: string) => Promise<void>;
+  requestHistory: () => Promise<void>;
   connect: () => void;
   disconnect: () => void;
 }
@@ -55,29 +55,52 @@ export function useChatWebSocket({
   // Promise-based connection waiting utility
   const waitForOpenConnection = useCallback((socket: WebSocket): Promise<void> => {
     return new Promise((resolve, reject) => {
+      console.log('🔍 [DEBUG] waitForOpenConnection called, readyState:', socket.readyState, 'timestamp:', Date.now());
+      
       if (socket.readyState === WebSocket.OPEN) {
+        console.log('🔍 [DEBUG] WebSocket already open, resolving immediately');
         resolve();
-      } else if (socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
-        reject(new Error('WebSocket is closed or closing'));
-      } else {
-        const handleOpen = () => {
-          socket.removeEventListener('open', handleOpen);
-          socket.removeEventListener('error', handleError);
-          socket.removeEventListener('close', handleError);
-          resolve();
-        };
-        
-        const handleError = () => {
-          socket.removeEventListener('open', handleOpen);
-          socket.removeEventListener('error', handleError);
-          socket.removeEventListener('close', handleError);
-          reject(new Error('WebSocket connection failed'));
-        };
-        
-        socket.addEventListener('open', handleOpen);
-        socket.addEventListener('error', handleError);
-        socket.addEventListener('close', handleError);
+        return;
       }
+      
+      if (socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
+        console.log('🔍 [DEBUG] WebSocket is closed/closing, rejecting');
+        reject(new Error('WebSocket is closed or closing'));
+        return;
+      }
+      
+      console.log('🔍 [DEBUG] WebSocket connecting, waiting for open event');
+      
+      // Add timeout to prevent infinite waiting
+      const timeout = setTimeout(() => {
+        console.log('🔍 [DEBUG] WebSocket connection timeout after 5s');
+        cleanup();
+        reject(new Error('WebSocket connection timeout'));
+      }, 5000);
+      
+      const cleanup = () => {
+        console.log('🔍 [DEBUG] Cleaning up event listeners');
+        clearTimeout(timeout);
+        socket.removeEventListener('open', handleOpen);
+        socket.removeEventListener('error', handleError);
+        socket.removeEventListener('close', handleError);
+      };
+      
+      const handleOpen = () => {
+        console.log('🔍 [DEBUG] WebSocket opened, resolving');
+        cleanup();
+        resolve();
+      };
+      
+      const handleError = (event: Event) => {
+        console.log('🔍 [DEBUG] WebSocket error while waiting:', event);
+        cleanup();
+        reject(new Error('WebSocket connection failed'));
+      };
+      
+      socket.addEventListener('open', handleOpen);
+      socket.addEventListener('error', handleError);
+      socket.addEventListener('close', handleError);
     });
   }, []);
 
@@ -264,21 +287,26 @@ export function useChatWebSocket({
   }, [articleId, userId, waitForOpenConnection]);
 
   const requestHistory = useCallback(async () => {
+    console.log('🔍 [DEBUG] requestHistory called, timestamp:', Date.now());
+    
     if (!wsRef.current) {
-      console.warn('WebSocket not available for history request');
+      console.warn('🔍 [DEBUG] WebSocket not available for history request');
       return;
     }
 
     try {
+      console.log('🔍 [DEBUG] Calling waitForOpenConnection before history request');
       await waitForOpenConnection(wsRef.current);
       
+      console.log('🔍 [DEBUG] Sending history request');
       const historyMessage: WebSocketMessage = {
         type: 'get_history'
       };
       
       wsRef.current.send(JSON.stringify(historyMessage));
+      console.log('🔍 [DEBUG] History request sent successfully');
     } catch (error) {
-      console.error('Failed to request history - WebSocket not ready:', error);
+      console.error('🔍 [DEBUG] Failed to request history - WebSocket not ready:', error);
     }
   }, [waitForOpenConnection]);
 
