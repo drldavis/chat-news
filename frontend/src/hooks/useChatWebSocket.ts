@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { ChatMessage, WebSocketResponse, ChatConnectionState } from '@/types/api';
+import { ChatMessage, WebSocketResponse } from '@/types/api';
 import { useAuth } from './useAuth';
 
 interface UseChatWebSocketProps {
@@ -112,7 +112,7 @@ export function useChatWebSocket({
         }
       };
     }
-  }, [articleId, isAuthenticated, token, userId]);
+  }, [articleId, isAuthenticated, token, userId, onMessage, onHistory, onError]);
 
   const sendMessage = useCallback((message: string) => {
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
