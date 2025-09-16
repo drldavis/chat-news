@@ -57,7 +57,7 @@ export interface AuthToken {
   isDemo: boolean;
 }
 
-// Chat and WebSocket types
+// Chat message for UI display (separate from WebSocket protocol)
 export interface ChatMessage {
   id: string;
   user_id: string;
@@ -67,23 +67,26 @@ export interface ChatMessage {
   created_at: string;
 }
 
-export interface WebSocketMessage {
-  type: 'auth' | 'join' | 'message' | 'history' | 'question' | 'get_history';
-  content?: string;
-  article_id?: string;
-  user_id?: string;
-  message?: string;
-  token?: string;
-  previous_response_id?: string;
+// Chat history message as returned by backend in WebSocket responses
+export interface ChatHistoryMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at: string;
 }
 
-export interface WebSocketResponse {
-  type: 'auth_success' | 'message' | 'history' | 'error' | 'connected' | 'response';
-  data?: ChatMessage | ChatMessage[];
-  message?: string;
+// WebSocket protocol message - matches backend ChatMessage struct exactly
+export interface WebSocketMessage {
+  type: 'auth' | 'join' | 'question' | 'get_history' | 'auth_success' | 'connected' | 'response' | 'history' | 'error';
+  user_id?: string;
   message_id?: string;
-  history?: ChatMessage[];
-  error?: string;
+  previous_response_id?: string;
+  message?: string;
+  token?: string;
+  history?: ChatHistoryMessage[];
 }
+
+// Type alias for clarity - backend uses same struct for both directions
+export type WebSocketResponse = WebSocketMessage;
 
 export type ChatConnectionState = 'connecting' | 'connected' | 'disconnected' | 'error';
