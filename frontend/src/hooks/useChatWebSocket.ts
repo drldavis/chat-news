@@ -13,6 +13,7 @@ interface UseChatWebSocketProps {
 interface UseChatWebSocketReturn {
   messages: ChatMessage[];
   sendMessage: (message: string) => void;
+  isConnected: boolean;
 }
 
 const getWebSocketUrl = () => {
@@ -36,6 +37,7 @@ export function useChatWebSocket({
   const { token, isAuthenticated } = useAuth();
   const wsRef = useRef<WebSocket | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
     if (!wsRef.current && articleId && isAuthenticated && token) {
@@ -62,6 +64,7 @@ export function useChatWebSocket({
               // Now send join and get history
               websocket.send(JSON.stringify({ type: 'join', user_id: userId }));
               websocket.send(JSON.stringify({ type: 'get_history' }));
+              setIsConnected(true);
               break;
               
             case 'response':
@@ -101,6 +104,7 @@ export function useChatWebSocket({
       
       websocket.onclose = () => {
         console.log('WebSocket closed');
+        setIsConnected(false);
       };
       
       wsRef.current = websocket;
@@ -110,6 +114,7 @@ export function useChatWebSocket({
           wsRef.current.close();
           wsRef.current = null;
         }
+        setIsConnected(false);
       };
     }
   }, [articleId, isAuthenticated, token, userId, onMessage, onHistory, onError]);
@@ -140,6 +145,7 @@ export function useChatWebSocket({
 
   return {
     messages,
-    sendMessage
+    sendMessage,
+    isConnected
   };
 }
