@@ -54,19 +54,8 @@ export default function ChatPage() {
       try {
         setPageState(prev => ({ ...prev, loading: true, error: null }));
         
-        // For now, we'll need to fetch the article through the feed endpoint
-        // In a future iteration, we could add a direct article endpoint
-        const feedResponse = await apiClient.getFeed({ limit: 100 });
-        const article = feedResponse.articles.find(a => a.id === articleId);
-        
-        if (!article) {
-          setPageState({
-            article: null,
-            loading: false,
-            error: 'Article not found'
-          });
-          return;
-        }
+        // Fetch article directly by ID using the new endpoint
+        const article = await apiClient.getArticle(articleId);
 
         setPageState({
           article,
@@ -75,10 +64,16 @@ export default function ChatPage() {
         });
       } catch (error) {
         console.error('Failed to fetch article:', error);
+        
+        // Handle specific 404 errors vs general API errors
+        const errorMessage = error instanceof Error && error.message.includes('404')
+          ? 'Article not found'
+          : 'Failed to load article. Please try again.';
+          
         setPageState({
           article: null,
           loading: false,
-          error: 'Failed to load article. Please try again.'
+          error: errorMessage
         });
       }
     }

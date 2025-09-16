@@ -1,4 +1,4 @@
-import { FeedResponse, FeedParams } from '@/types/api';
+import { FeedResponse, FeedParams, Article } from '@/types/api';
 import { auth } from './firebase';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
@@ -156,6 +156,14 @@ export class ApiClient {
     const endpoint = `/api/feed${query ? `?${query}` : ''}`;
 
     return this.request<FeedResponse>(endpoint);
+  }
+
+  /**
+   * Get a single article by ID
+   * Supports both authenticated and anonymous users
+   */
+  async getArticle(id: string): Promise<Article> {
+    return this.request<Article>(`/api/articles/${id}`);
   }
 
   /**

@@ -329,6 +329,15 @@ func (s *ArticleService) GetTopDailyArticles(limit, offset int) (*types.FeedResp
 	}, nil
 }
 
+// GetByID retrieves a single article by its ID
+func (s *ArticleService) GetByID(id string) (*types.Article, error) {
+	article, err := s.articleStore.GetByID(id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get article by id %s: %w", id, err)
+	}
+	return article, nil
+}
+
 // CleanupOldArticles removes articles older than specified duration
 func (s *ArticleService) CleanupOldArticles(olderThan time.Duration) (int, error) {
 	return s.articleStore.DeleteOldArticles(olderThan)
