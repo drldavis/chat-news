@@ -158,6 +158,7 @@ func main() {
 
 	ingestHandler := handler.NewIngestHandler(articleService, schedulerServiceEmail, oauth2Service, cfg)
 	feedHandler := handler.NewFeedHandler(articleService, cfg)
+	articleHandler := handler.NewArticleHandler(articleService)
 	chatHandler := handler.NewChatHandler(chatService, userService, firebaseAuth, corsConfig)
 
 	// Initialize middleware
@@ -174,6 +175,7 @@ func main() {
 	authHandler.SetupRoutes(apiMux, authMiddleware)
 	userHandler.SetupRoutes(apiMux, authMiddleware)
 	feedHandler.SetupRoutes(apiMux, authMiddleware)
+	articleHandler.SetupRoutes(apiMux, authMiddleware)
 	chatHandler.SetupRoutes(apiMux, authMiddleware)
 	ingestHandler.SetupRoutes(apiMux)
 
