@@ -1,6 +1,5 @@
-
-import { useEffect, useRef, useState, useCallback } from 'react';
-import { ChatMessage, WebSocketMessage, WebSocketResponse, ChatConnectionState } from '@/types/api';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { ChatMessage, WebSocketResponse, ChatConnectionState } from '@/types/api';
 import { useAuth } from './useAuth';
 
 interface UseChatWebSocketProps {
@@ -12,12 +11,8 @@ interface UseChatWebSocketProps {
 }
 
 interface UseChatWebSocketReturn {
-  connectionState: ChatConnectionState;
   messages: ChatMessage[];
-  sendMessage: (message: string, previousResponseId?: string) => Promise<void>;
-  requestHistory: () => Promise<void>;
-  connect: () => void;
-  disconnect: () => void;
+  sendMessage: (message: string) => void;
 }
 
 const getWebSocketUrl = () => {
@@ -26,11 +21,7 @@ const getWebSocketUrl = () => {
   }
   
   const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
-  if (apiBaseUrl) {
-    return apiBaseUrl.replace(/^http/, 'ws');
-  }
-  
-  return 'wss://api.mychatnews.com'; // fallback
+  return apiBaseUrl.replace(/^http/, 'ws');
 };
 
 const WS_URL = getWebSocketUrl();
@@ -44,118 +35,33 @@ export function useChatWebSocket({
 }: UseChatWebSocketProps): UseChatWebSocketReturn {
   const { token, isAuthenticated } = useAuth();
   const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const [connectionState, setConnectionState] = useState<ChatConnectionState>('disconnected');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [reconnectAttempts, setReconnectAttempts] = useState(0);
 
-  const MAX_RECONNECT_ATTEMPTS = 5;
-  const RECONNECT_INTERVAL = 3000;
-
-  // Promise-based connection waiting utility
-  const waitForOpenConnection = useCallback((socket: WebSocket): Promise<void> => {
-    return new Promise((resolve, reject) => {
-      console.log('🔍 [DEBUG] waitForOpenConnection called, readyState:', socket.readyState, 'timestamp:', Date.now());
+  useEffect(() => {
+    if (!wsRef.current && articleId && isAuthenticated && token) {
+      const websocket = new WebSocket(`${WS_URL}/api/ws/chat/${articleId}`);
       
-      if (socket.readyState === WebSocket.OPEN) {
-        console.log('🔍 [DEBUG] WebSocket already open, resolving immediately');
-        resolve();
-        return;
-      }
-      
-      if (socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
-        console.log('🔍 [DEBUG] WebSocket is closed/closing, rejecting');
-        reject(new Error('WebSocket is closed or closing'));
-        return;
-      }
-      
-      console.log('🔍 [DEBUG] WebSocket connecting, waiting for open event');
-      
-      // Add timeout to prevent infinite waiting
-      const timeout = setTimeout(() => {
-        console.log('🔍 [DEBUG] WebSocket connection timeout after 5s');
-        cleanup();
-        reject(new Error('WebSocket connection timeout'));
-      }, 5000);
-      
-      const cleanup = () => {
-        console.log('🔍 [DEBUG] Cleaning up event listeners');
-        clearTimeout(timeout);
-        socket.removeEventListener('open', handleOpen);
-        socket.removeEventListener('error', handleError);
-        socket.removeEventListener('close', handleError);
-      };
-      
-      const handleOpen = () => {
-        console.log('🔍 [DEBUG] WebSocket opened, resolving');
-        cleanup();
-        resolve();
-      };
-      
-      const handleError = (event: Event) => {
-        console.log('🔍 [DEBUG] WebSocket error while waiting:', event);
-        cleanup();
-        reject(new Error('WebSocket connection failed'));
-      };
-      
-      socket.addEventListener('open', handleOpen);
-      socket.addEventListener('error', handleError);
-      socket.addEventListener('close', handleError);
-    });
-  }, []);
-
-  const connect = useCallback(() => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      return;
-    }
-
-    // Check if user is authenticated
-    if (!isAuthenticated || !token) {
-      console.warn('Cannot connect to chat - user not authenticated');
-      setConnectionState('error');
-      onError?.('Authentication required for chat');
-      return;
-    }
-
-    setConnectionState('connecting');
-
-    try {
-      const ws = new WebSocket(`${WS_URL}/api/ws/chat/${articleId}`);
-      wsRef.current = ws;
-
-      ws.onopen = () => {
+      websocket.onopen = () => {
         console.log('WebSocket connected, sending authentication');
-        setConnectionState('connecting'); // Still connecting until we get server confirmation
-        setReconnectAttempts(0);
-
-        // Send authentication message first
-        const authMessage: WebSocketMessage = {
-          type: 'auth',
-          token: token
-        };
-        ws.send(JSON.stringify(authMessage));
+        // Only send auth message first
+        websocket.send(JSON.stringify({ type: 'auth', token }));
       };
-
-      ws.onmessage = (event) => {
+      
+      websocket.onmessage = (event) => {
         try {
           const data: WebSocketResponse = JSON.parse(event.data);
           
           switch (data.type) {
             case 'auth_success':
-              console.log('WebSocket authentication successful:', data);
-              // Still connecting until we get the connected message
+              console.log('Authentication successful');
+              // Don't send join yet, wait for connected
               break;
               
             case 'connected':
-              console.log('Chat session connected:', data);
-              setConnectionState('connected'); // Now we're truly connected
-              
-              // Send join message after authentication is complete
-              const joinMessage: WebSocketMessage = {
-                type: 'join',
-                user_id: userId
-              };
-              ws.send(JSON.stringify(joinMessage));
+              console.log('Chat session ready, sending join and requesting history');
+              // Now send join and get history
+              websocket.send(JSON.stringify({ type: 'join', user_id: userId }));
+              websocket.send(JSON.stringify({ type: 'get_history' }));
               break;
               
             case 'response':
@@ -174,91 +80,47 @@ export function useChatWebSocket({
               break;
               
             case 'history':
-              if (data.history) {
-                setMessages(data.history);
-                onHistory?.(data.history);
-              } else {
-                // Empty history is still valid - notify that history loading is complete
-                setMessages([]);
-                onHistory?.([]);
-              }
+              const historyMessages = data.history || [];
+              setMessages(historyMessages);
+              onHistory?.(historyMessages);
               break;
               
             case 'error':
-              console.error('WebSocket error:', data.message);
-              const errorMsg = data.message || 'Unknown error occurred';
-              setConnectionState('error');
-              onError?.(errorMsg);
+              console.error('Server error:', data.message);
+              onError?.(data.message || 'Unknown error');
               break;
-              
-            default:
-              console.log('Unknown message type:', data);
           }
         } catch (error) {
-          console.error('Failed to parse WebSocket message:', error);
+          console.error('Failed to parse message:', error);
         }
       };
-
-      ws.onerror = (error) => {
-        // Only log errors if we're not in the middle of a React Strict Mode cleanup
-        if (ws.readyState !== WebSocket.CLOSED) {
-          console.error('WebSocket error event:', error);
-          console.error('WebSocket readyState:', ws.readyState);
-          console.error('WebSocket URL:', ws.url);
-          console.error('Current userId:', userId);
-          setConnectionState('error');
+      
+      websocket.onerror = (error) => {
+        console.error('WebSocket error:', error);
+      };
+      
+      websocket.onclose = () => {
+        console.log('WebSocket closed');
+      };
+      
+      wsRef.current = websocket;
+      
+      return () => {
+        if (wsRef.current) {
+          wsRef.current.close();
+          wsRef.current = null;
         }
       };
-
-      ws.onclose = (event) => {
-        // Only log unexpected closures (not React Strict Mode cleanup)
-        if (event.code !== 1006 || event.reason) {
-          console.log('WebSocket closed - Code:', event.code, 'Reason:', event.reason);
-        }
-        wsRef.current = null;
-        
-        if (event.code !== 1000 && reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
-          setConnectionState('connecting');
-          reconnectTimeoutRef.current = setTimeout(() => {
-            setReconnectAttempts(prev => prev + 1);
-            connect();
-          }, RECONNECT_INTERVAL);
-        } else {
-          setConnectionState('disconnected');
-        }
-      };
-
-    } catch (error) {
-      console.error('Failed to create WebSocket:', error);
-      setConnectionState('error');
     }
-  }, [articleId, userId, token, isAuthenticated, reconnectAttempts, onMessage, onHistory, onError]);
+  }, [articleId, isAuthenticated, token, userId]);
 
-  const disconnect = useCallback(() => {
-    if (reconnectTimeoutRef.current) {
-      clearTimeout(reconnectTimeoutRef.current);
-      reconnectTimeoutRef.current = null;
-    }
-    
-    if (wsRef.current) {
-      // Only close if not already closing/closed
-      if (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING) {
-        wsRef.current.close(1000, 'User disconnected');
-      }
-      wsRef.current = null;
-    }
-    
-    setConnectionState('disconnected');
-    setReconnectAttempts(0);
-  }, []);
-
-  const sendMessage = useCallback(async (message: string, previousResponseId?: string) => {
-    if (!wsRef.current) {
-      console.warn('WebSocket not available');
+  const sendMessage = useCallback((message: string) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      console.warn('WebSocket not connected');
       return;
     }
 
-    // Add user message to local state immediately for optimistic UI
+    // Add user message optimistically
     const userMessage: ChatMessage = {
       id: `user_${Date.now()}`,
       user_id: userId || '',
@@ -269,71 +131,15 @@ export function useChatWebSocket({
     };
     setMessages(prev => [...prev, userMessage]);
 
-    try {
-      await waitForOpenConnection(wsRef.current);
-      
-      // Send message through WebSocket
-      const wsMessage: WebSocketMessage = {
-        type: 'question',
-        message,
-        previous_response_id: previousResponseId
-      };
-      
-      wsRef.current.send(JSON.stringify(wsMessage));
-    } catch (error) {
-      console.error('Failed to send message - WebSocket not ready:', error);
-      // TODO: Could implement retry logic or show error to user
-    }
-  }, [articleId, userId, waitForOpenConnection]);
-
-  const requestHistory = useCallback(async () => {
-    console.log('🔍 [DEBUG] requestHistory called, timestamp:', Date.now());
-    
-    if (!wsRef.current) {
-      console.warn('🔍 [DEBUG] WebSocket not available for history request');
-      return;
-    }
-
-    try {
-      console.log('🔍 [DEBUG] Calling waitForOpenConnection before history request');
-      await waitForOpenConnection(wsRef.current);
-      
-      console.log('🔍 [DEBUG] Sending history request');
-      const historyMessage: WebSocketMessage = {
-        type: 'get_history'
-      };
-      
-      wsRef.current.send(JSON.stringify(historyMessage));
-      console.log('🔍 [DEBUG] History request sent successfully');
-    } catch (error) {
-      console.error('🔍 [DEBUG] Failed to request history - WebSocket not ready:', error);
-    }
-  }, [waitForOpenConnection]);
-
-  // Auto-connect when articleId changes
-  useEffect(() => {
-    if (articleId) {
-      connect();
-    }
-
-    return () => {
-      disconnect();
-    };
-  }, [articleId, connect, disconnect]);
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      disconnect();
-    };
-  }, [disconnect]);
+    // Send to server
+    wsRef.current.send(JSON.stringify({
+      type: 'question',
+      message
+    }));
+  }, [userId, articleId]);
 
   return {
-    connectionState,
     messages,
-    sendMessage,
-    requestHistory,
-    connect,
-    disconnect
+    sendMessage
   };
 }
