@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { ChatMessage, WebSocketResponse } from '@/types/api';
+import { ChatMessage, WebSocketResponse, ChatHistoryMessage } from '@/types/api';
 import { useAuth } from './useAuth';
 
 interface UseChatWebSocketProps {
@@ -38,6 +38,7 @@ export function useChatWebSocket({
   const wsRef = useRef<WebSocket | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isConnected, setIsConnected] = useState(false);
+  const [lastResponseId, setLastResponseId] = useState<string | undefined>();
 
   useEffect(() => {
     if (!wsRef.current && articleId && isAuthenticated && token) {
@@ -79,13 +80,27 @@ export function useChatWebSocket({
                 };
                 setMessages(prev => [...prev, assistantMessage]);
                 onMessage?.(assistantMessage);
+                
+                // Store the response ID for conversation context
+                if (data.previous_response_id) {
+                  setLastResponseId(data.previous_response_id);
+                }
               }
               break;
               
             case 'history':
-              const historyMessages = data.history || [];
-              setMessages(historyMessages);
-              onHistory?.(historyMessages);
+              const historyMessages: ChatHistoryMessage[] = data.history || [];
+              // Convert ChatHistoryMessage[] to ChatMessage[] for UI display
+              const uiMessages: ChatMessage[] = historyMessages.map(msg => ({
+                id: msg.id,
+                user_id: msg.role === 'user' ? (userId || '') : '',
+                article_id: articleId,
+                role: msg.role as 'user' | 'assistant',
+                content: msg.content,
+                created_at: msg.created_at
+              }));
+              setMessages(uiMessages);
+              onHistory?.(uiMessages);
               break;
               
             case 'error':
@@ -136,12 +151,13 @@ export function useChatWebSocket({
     };
     setMessages(prev => [...prev, userMessage]);
 
-    // Send to server
+    // Send to server with conversation context
     wsRef.current.send(JSON.stringify({
       type: 'question',
-      message
+      message,
+      previous_response_id: lastResponseId
     }));
-  }, [userId, articleId]);
+  }, [userId, articleId, lastResponseId]);
 
   return {
     messages,
