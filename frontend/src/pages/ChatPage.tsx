@@ -21,7 +21,6 @@ interface ChatPageState {
 }
 
 export default function ChatPage() {
-  console.log('ChatPage: Vite version - query params working!');
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user, isAuthenticated, loading: authLoading } = useAuth();

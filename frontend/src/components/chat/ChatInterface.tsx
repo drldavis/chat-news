@@ -1,20 +1,13 @@
 
-import { useEffect, useRef, useState } from 'react';
-import { Article, ChatMessage } from '@/types/api';
+import { useEffect, useRef } from 'react';
+import { Article } from '@/types/api';
 import { useChatWebSocket } from '@/hooks/useChatWebSocket';
 import { MessageBubble } from './MessageBubble';
 import { ChatInput } from './ChatInput';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { 
-  ArrowTopRightOnSquareIcon,
-  ExclamationTriangleIcon,
-  ArrowPathIcon,
-  ChatBubbleBottomCenterTextIcon 
-} from '@heroicons/react/24/outline';
+import { ArrowTopRightOnSquareIcon, ChatBubbleBottomCenterTextIcon } from '@heroicons/react/24/outline';
 import { cn } from '@/lib/utils';
 
 interface ChatInterfaceProps {
@@ -25,40 +18,10 @@ interface ChatInterfaceProps {
 
 export function ChatInterface({ article, userId, className }: ChatInterfaceProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const [previousResponseId, setPreviousResponseId] = useState<string>('');
-  const [isLoadingHistory, setIsLoadingHistory] = useState(true);
 
-  const {
-    connectionState,
-    messages,
-    sendMessage,
-    requestHistory,
-    connect
-  } = useChatWebSocket({
+  const { messages, sendMessage } = useChatWebSocket({
     articleId: article.id,
-    userId,
-    onMessage: (message: ChatMessage) => {
-      // Extract response ID from assistant messages for conversation threading
-      if (message.role === 'assistant') {
-        // In a real implementation, this would come from the WebSocket response
-        // For now, we'll use the message ID as a placeholder
-        setPreviousResponseId(message.id);
-      }
-    },
-    onHistory: (historyMessages: ChatMessage[]) => {
-      setIsLoadingHistory(false);
-      // Find the latest assistant message to get the last response ID
-      const lastAssistant = [...historyMessages]
-        .reverse()
-        .find(msg => msg.role === 'assistant');
-      if (lastAssistant) {
-        setPreviousResponseId(lastAssistant.id);
-      }
-    },
-    onError: (error: string) => {
-      console.error('Chat error:', error);
-      setIsLoadingHistory(false);
-    }
+    userId
   });
 
   // Auto-scroll to bottom when new messages arrive
@@ -66,39 +29,9 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Request chat history when connected
-  useEffect(() => {
-    console.log('🔍 [DEBUG] ChatInterface history effect triggered, connectionState:', connectionState, 'timestamp:', Date.now());
-    
-    if (connectionState === 'connected') {
-      console.log('🔍 [DEBUG] Connection is ready, requesting history');
-      setIsLoadingHistory(true);
-      requestHistory();
-      
-      // Fallback timeout in case history response never comes
-      const timeout = setTimeout(() => {
-        console.log('🔍 [DEBUG] History request timeout, setting loading to false');
-        setIsLoadingHistory(false);
-      }, 3000);
-      
-      return () => {
-        console.log('🔍 [DEBUG] Cleaning up history effect');
-        clearTimeout(timeout);
-      };
-    }
-  }, [connectionState, requestHistory]);
-
-  const handleSendMessage = async (message: string) => {
-    await sendMessage(message, previousResponseId);
+  const handleSendMessage = (message: string) => {
+    sendMessage(message);
   };
-
-  const handleRetryConnection = () => {
-    connect();
-  };
-
-  const isConnected = connectionState === 'connected';
-  const isConnecting = connectionState === 'connecting';
-  const hasError = connectionState === 'error';
 
   return (
     <div className={cn('flex flex-col h-full', className)}>
@@ -144,33 +77,6 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
         )}
       </Card>
 
-      {/* Connection Status */}
-      {hasError && (
-        <Alert className="mb-4" variant="destructive">
-          <ExclamationTriangleIcon className="h-4 w-4" />
-          <AlertDescription className="flex items-center justify-between">
-            <span>Failed to connect to chat server</span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleRetryConnection}
-              className="ml-2"
-            >
-              <ArrowPathIcon className="h-4 w-4 mr-2" />
-              Retry
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {isConnecting && (
-        <Alert className="mb-4">
-          <ArrowPathIcon className="h-4 w-4 animate-spin" />
-          <AlertDescription>
-            Connecting to chat server...
-          </AlertDescription>
-        </Alert>
-      )}
 
       {/* Messages Container */}
       <Card className="flex-1 flex flex-col overflow-hidden">
@@ -180,31 +86,12 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
             <h2 className="text-base font-medium">
               Chat about this article
             </h2>
-            <div className={cn(
-              'ml-auto h-2 w-2 rounded-full',
-              isConnected ? 'bg-green-500' : 'bg-gray-400'
-            )} />
           </div>
         </CardHeader>
 
         {/* Messages List */}
         <CardContent className="flex-1 overflow-y-auto p-4 space-y-4">
-          {isLoadingHistory && messages.length === 0 ? (
-            <div className="space-y-4">
-              {[...Array(3)].map((_, i) => (
-                <div key={i} className={cn(
-                  'flex gap-3',
-                  i % 2 === 0 ? 'justify-start' : 'justify-end'
-                )}>
-                  <Skeleton className="h-8 w-8 rounded-full shrink-0" />
-                  <div className="space-y-2">
-                    <Skeleton className="h-20 w-64" />
-                    <Skeleton className="h-3 w-16" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : messages.length > 0 ? (
+          {messages.length > 0 ? (
             <>
               {messages.map((message, index) => (
                 <MessageBubble
@@ -232,12 +119,7 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
         {/* Chat Input */}
         <ChatInput
           onSendMessage={handleSendMessage}
-          disabled={!isConnected}
-          placeholder={
-            isConnected 
-              ? "Ask a question about this article..."
-              : "Connecting to chat..."
-          }
+          placeholder="Ask a question about this article..."
         />
       </Card>
     </div>
