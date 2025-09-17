@@ -130,7 +130,7 @@ func (rl *ChatRateLimiter) Shutdown() {
 }
 
 // ProcessChatMessage handles a user question and generates an AI response
-func (s *ChatService) ProcessChatMessage(ctx context.Context, userID, articleID, message, previousResponseID string) (*ChatMessageResponse, error) {
+func (s *ChatService) ProcessChatMessage(ctx context.Context, userID, articleID, message string) (*ChatMessageResponse, error) {
 	// Generate message ID server-side
 	messageID := uuid.New().String()
 
@@ -145,14 +145,38 @@ func (s *ChatService) ProcessChatMessage(ctx context.Context, userID, articleID,
 		return nil, fmt.Errorf("article not found: %w", err)
 	}
 
+	// Check if conversation exists for this user/article pair
+	existingMessages, err := s.chatStore.GetMessagesByArticleAndUser(articleID, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check existing conversation: %w", err)
+	}
+
+	var conversationID string
+	if len(existingMessages) == 0 {
+		// First message - create new empty conversation
+		conversationID, err = s.openaiClient.CreateConversation(userID, articleID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create conversation: %w", err)
+		}
+		slog.Info("Created new conversation", "conversation_id", conversationID, "user_id", userID, "article_id", articleID)
+	} else {
+		// Use existing conversation ID from previous messages
+		conversationID = existingMessages[0].ConversationID
+		if conversationID == "" {
+			return nil, fmt.Errorf("existing messages missing conversation ID")
+		}
+		slog.Debug("Using existing conversation", "conversation_id", conversationID, "user_id", userID, "article_id", articleID)
+	}
+
 	// Store user message
 	userMessage := &types.ChatMessage{
-		ID:        uuid.New().String(),
-		UserID:    userID,
-		ArticleID: articleID,
-		Role:      "user",
-		Content:   message,
-		CreatedAt: time.Now(),
+		ID:             uuid.New().String(),
+		UserID:         userID,
+		ArticleID:      articleID,
+		Role:           "user",
+		Content:        message,
+		ConversationID: conversationID,
+		CreatedAt:      time.Now(),
 	}
 
 	if err := s.chatStore.CreateMessage(userMessage); err != nil {
@@ -160,18 +184,18 @@ func (s *ChatService) ProcessChatMessage(ctx context.Context, userID, articleID,
 		return nil, fmt.Errorf("failed to store user message: %w", err)
 	}
 
-	// Create OpenAI request - use web search fallback if content is empty
+	// Generate OpenAI response using the conversation (first or subsequent message)
 	var response *connection.GenerateResponseResult
 
 	if article.Content != "" {
 		// Use content-based method for articles with extracted content
-		prompt := s.buildChatPromptWithContent(article, message, previousResponseID)
-		response, err = s.openaiClient.GenerateResponseWithContent(prompt)
+		prompt := s.buildChatPromptWithContent(article, message)
+		response, err = s.openaiClient.ChatWithContent(conversationID, prompt)
 		slog.Debug("Using stored content for chat response", "article_id", articleID, "content_length", len(article.Content))
 	} else {
 		// Fallback to web search when content extraction failed or content is empty
-		prompt := s.buildChatPromptWithWebSearch(article, message, previousResponseID)
-		response, err = s.openaiClient.GenerateResponse(prompt)
+		prompt := s.buildChatPromptWithWebSearch(article, message)
+		response, err = s.openaiClient.ChatWithWebSearch(conversationID, prompt)
 		slog.Info("Using web search fallback for chat response", "article_id", articleID, "url", article.URL)
 	}
 	if err != nil {
@@ -180,12 +204,13 @@ func (s *ChatService) ProcessChatMessage(ctx context.Context, userID, articleID,
 
 	// Store assistant message
 	assistantMessage := &types.ChatMessage{
-		ID:        uuid.New().String(),
-		UserID:    userID,
-		ArticleID: articleID,
-		Role:      "assistant",
-		Content:   response.Content,
-		CreatedAt: time.Now(),
+		ID:             uuid.New().String(),
+		UserID:         userID,
+		ArticleID:      articleID,
+		Role:           "assistant",
+		Content:        response.Content,
+		ConversationID: response.ConversationID, // Store OpenAI conversation ID
+		CreatedAt:      time.Now(),
 	}
 
 	if err := s.chatStore.CreateMessage(assistantMessage); err != nil {
@@ -194,22 +219,22 @@ func (s *ChatService) ProcessChatMessage(ctx context.Context, userID, articleID,
 	}
 
 	return &ChatMessageResponse{
-		MessageID:  messageID,
-		Content:    response.Content,
-		ResponseID: response.ResponseID, // Use actual OpenAI response ID
+		MessageID:      messageID,
+		Content:        response.Content,
+		ConversationID: response.ConversationID, // Use OpenAI conversation ID
 	}, nil
 }
 
 // ChatMessageResponse represents a response to a chat message
 type ChatMessageResponse struct {
-	MessageID  string `json:"message_id"`
-	Content    string `json:"content"`
-	ResponseID string `json:"response_id"` // OpenAI response ID for conversation threading
+	MessageID      string `json:"message_id"`
+	Content        string `json:"content"`
+	ConversationID string `json:"conversation_id"` // OpenAI conversation ID for threading
 }
 
 // buildChatPromptWithContent creates the prompt for OpenAI using stored article content
 // Precondition: article.Content must not be empty (caller ensures this)
-func (s *ChatService) buildChatPromptWithContent(article *types.Article, userMessage, previousResponseID string) string {
+func (s *ChatService) buildChatPromptWithContent(article *types.Article, userMessage string) string {
 	contentSection := fmt.Sprintf(`
 Full Article Content:
 %s`, article.Content)
@@ -237,16 +262,11 @@ User Question: %s`
 
 	prompt := fmt.Sprintf(basePrompt, article.Title, article.URL, article.Summary, contentSection, userMessage)
 
-	// TODO: Add previous_response_id support when OpenAI client supports it
-	if previousResponseID != "" {
-		prompt += fmt.Sprintf("\n\nPrevious conversation context (response ID: %s)", previousResponseID)
-	}
-
 	return prompt
 }
 
 // buildChatPromptWithWebSearch creates the prompt for OpenAI using web search to access the article
-func (s *ChatService) buildChatPromptWithWebSearch(article *types.Article, userMessage, previousResponseID string) string {
+func (s *ChatService) buildChatPromptWithWebSearch(article *types.Article, userMessage string) string {
 	basePrompt := `You are an AI assistant helping users discuss and understand a specific news article. Your role is to:
 
 1. First, access and read the article at the provided URL using web search
@@ -271,11 +291,6 @@ Instructions:
 User Question: %s`
 
 	prompt := fmt.Sprintf(basePrompt, article.Title, article.URL, article.Summary, userMessage)
-
-	// TODO: Add previous_response_id support when OpenAI client supports it
-	if previousResponseID != "" {
-		prompt += fmt.Sprintf("\n\nPrevious conversation context (response ID: %s)", previousResponseID)
-	}
 
 	return prompt
 }

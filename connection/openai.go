@@ -15,19 +15,43 @@ type OpenAIClient struct {
 	httpClient *http.Client
 }
 
-// GenerateResponseResult contains both the content and response ID for chat responses
+// GenerateResponseResult contains the content and conversation ID for chat responses
 type GenerateResponseResult struct {
-	Content    string
-	ResponseID string
+	Content        string
+	ConversationID string
 }
 
+// =============================================================================
+// CONVERSATIONS API TYPES
+// =============================================================================
 
+// ConversationRequest represents a request to create a conversation
+type ConversationRequest struct {
+	Metadata map[string]string     `json:"metadata,omitempty"`
+	Items    []ConversationMessage `json:"items,omitempty"`
+}
+
+// ConversationMessage represents a message in a conversation
+type ConversationMessage struct {
+	Type    string `json:"type"`
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+// ConversationResponse represents the response from creating a conversation
+type ConversationResponse struct {
+	ID       string            `json:"id"`
+	Object   string            `json:"object"`
+	Created  int64             `json:"created_at"`
+	Metadata map[string]string `json:"metadata,omitempty"`
+}
 
 // OpenAIResponsesRequest represents a request to the Responses API
 type OpenAIResponsesRequest struct {
-	Model string                 `json:"model"`
-	Input string                 `json:"input"`
-	Tools []ResponsesTool        `json:"tools,omitempty"`
+	Model        string          `json:"model"`
+	Input        any             `json:"input"` // Can be string or array of messages
+	Tools        []ResponsesTool `json:"tools,omitempty"`
+	Conversation string          `json:"conversation,omitempty"` // Conversation ID for existing conversations
 }
 
 // ResponsesTool represents a tool for the Responses API
@@ -234,15 +258,63 @@ Please search for and read the article at the provided URL, then generate only t
 }
 
 // =============================================================================
+// CONVERSATION FUNCTIONS
+// =============================================================================
+
+// CreateConversation creates a new empty OpenAI conversation
+func (c *OpenAIClient) CreateConversation(userID, articleID string) (string, error) {
+	req := ConversationRequest{
+		Metadata: map[string]string{
+			"user_id":    userID,
+			"article_id": articleID,
+		},
+		// No items - create empty conversation
+	}
+
+	reqBody, err := json.Marshal(req)
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal conversation request: %w", err)
+	}
+
+	httpReq, err := http.NewRequest("POST", fmt.Sprintf("%s/conversations", c.baseURL), bytes.NewBuffer(reqBody))
+	if err != nil {
+		return "", fmt.Errorf("failed to create conversation request: %w", err)
+	}
+
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Authorization", fmt.Sprintf("Bearer %s", c.apiKey))
+
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return "", fmt.Errorf("failed to create conversation: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		var errorBody bytes.Buffer
+		errorBody.ReadFrom(resp.Body)
+		return "", fmt.Errorf("conversation API returned status %d: %s", resp.StatusCode, errorBody.String())
+	}
+
+	var convResp ConversationResponse
+	if err := json.NewDecoder(resp.Body).Decode(&convResp); err != nil {
+		return "", fmt.Errorf("failed to decode conversation response: %w", err)
+	}
+
+	return convResp.ID, nil
+}
+
+// =============================================================================
 // CHAT FUNCTIONS
 // =============================================================================
 
-// GenerateResponse generates a chat response using OpenAI's web search capabilities
-func (c *OpenAIClient) GenerateResponse(prompt string) (*GenerateResponseResult, error) {
-	// Use the Responses API with web search for chat functionality
+// ChatWithWebSearch generates a chat response using web search in an existing conversation
+func (c *OpenAIClient) ChatWithWebSearch(conversationID, prompt string) (*GenerateResponseResult, error) {
+	// Use the Responses API with conversation context and web search
 	req := OpenAIResponsesRequest{
-		Model: "gpt-4o-mini",
-		Input: prompt,
+		Model:        "gpt-4o-mini",
+		Input:        prompt,
+		Conversation: conversationID, // Reference existing conversation
 		Tools: []ResponsesTool{
 			{
 				Type: "web_search_preview",
@@ -250,41 +322,41 @@ func (c *OpenAIClient) GenerateResponse(prompt string) (*GenerateResponseResult,
 		},
 	}
 
-	content, responseID, err := c.makeResponsesRequestWithID(req)
+	content, _, err := c.makeResponsesRequestWithID(req)
 	if err != nil {
 		return nil, err
 	}
-	
+
 	return &GenerateResponseResult{
-		Content:    content,
-		ResponseID: responseID,
+		Content:        content,
+		ConversationID: conversationID,
 	}, nil
 }
 
-// GenerateResponseWithContent generates a chat response using provided content (no web search needed)
-func (c *OpenAIClient) GenerateResponseWithContent(prompt string) (*GenerateResponseResult, error) {
-	// Use Responses API without web search tools since content is provided in prompt
+// ChatWithContent generates a chat response using provided content in an existing conversation
+func (c *OpenAIClient) ChatWithContent(conversationID, prompt string) (*GenerateResponseResult, error) {
+	// Use Responses API with conversation context but without web search tools since content is provided in prompt
 	req := OpenAIResponsesRequest{
-		Model: "gpt-4o-mini",
-		Input: prompt,
+		Model:        "gpt-4o-mini",
+		Input:        prompt,
+		Conversation: conversationID, // Reference existing conversation
 		// No tools specified - this means no web search, just use the provided content
 	}
 
-	content, responseID, err := c.makeResponsesRequestWithID(req)
+	content, _, err := c.makeResponsesRequestWithID(req)
 	if err != nil {
 		return nil, err
 	}
-	
+
 	return &GenerateResponseResult{
-		Content:    content,
-		ResponseID: responseID,
+		Content:        content,
+		ConversationID: conversationID,
 	}, nil
 }
 
 // =============================================================================
 // INTERNAL HELPER FUNCTIONS
 // =============================================================================
-
 
 // makeResponsesRequestWithID makes a responses API request and returns the content and response ID
 func (c *OpenAIClient) makeResponsesRequestWithID(req OpenAIResponsesRequest) (string, string, error) {
@@ -367,7 +439,6 @@ func (c *OpenAIClient) makeResponsesRequest(req OpenAIResponsesRequest) (string,
 	if err := json.NewDecoder(resp.Body).Decode(&responsesResp); err != nil {
 		return "", fmt.Errorf("failed to decode response: %w", err)
 	}
-
 
 	// Extract content from message output items
 	var content string

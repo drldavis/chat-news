@@ -38,7 +38,6 @@ export function useChatWebSocket({
   const wsRef = useRef<WebSocket | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isConnected, setIsConnected] = useState(false);
-  const [lastResponseId, setLastResponseId] = useState<string | undefined>();
 
   useEffect(() => {
     if (!wsRef.current && articleId && isAuthenticated && token) {
@@ -80,11 +79,6 @@ export function useChatWebSocket({
                 };
                 setMessages(prev => [...prev, assistantMessage]);
                 onMessage?.(assistantMessage);
-                
-                // Store the response ID for conversation context
-                if (data.previous_response_id) {
-                  setLastResponseId(data.previous_response_id);
-                }
               }
               break;
               
@@ -151,13 +145,12 @@ export function useChatWebSocket({
     };
     setMessages(prev => [...prev, userMessage]);
 
-    // Send to server with conversation context
+    // Send message to server
     wsRef.current.send(JSON.stringify({
       type: 'question',
-      message,
-      previous_response_id: lastResponseId
+      message
     }));
-  }, [userId, articleId, lastResponseId]);
+  }, [userId, articleId, messages]);
 
   return {
     messages,

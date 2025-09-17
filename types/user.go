@@ -33,10 +33,11 @@ type Topic struct {
 
 // ChatMessage represents a message in a chat conversation
 type ChatMessage struct {
-	ID        string    `json:"id" db:"id"`
-	UserID    string    `json:"user_id" db:"user_id"`
-	ArticleID string    `json:"article_id" db:"article_id"`
-	Role      string    `json:"role" db:"role"` // 'user' or 'assistant'
-	Content   string    `json:"content" db:"content"`
-	CreatedAt time.Time `json:"created_at" db:"created_at"`
+	ID             string    `json:"id" db:"id"`
+	UserID         string    `json:"user_id" db:"user_id"`
+	ArticleID      string    `json:"article_id" db:"article_id"`
+	Role           string    `json:"role" db:"role"` // 'user' or 'assistant'
+	Content        string    `json:"content" db:"content"`
+	ConversationID string    `json:"conversation_id,omitempty" db:"conversation_id"` // OpenAI conversation container ID
+	CreatedAt      time.Time `json:"created_at" db:"created_at"`
 }

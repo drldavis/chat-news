@@ -2,6 +2,26 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## 🚨 CRITICAL: BRANCHING WORKFLOW
+
+**BEFORE STARTING ANY NEW TASK OR FEATURE:**
+
+1. **ALWAYS check current branch first**: `git status`
+2. **NEVER work directly on main**: If on main, immediately create a new branch
+3. **ALWAYS start from latest main**: 
+   ```bash
+   git checkout main
+   git pull origin main
+   git checkout -b feature/brief-description
+   ```
+4. **Each task gets its own branch**: Never mix unrelated changes
+5. **Create PR when done**: Each branch should result in a focused PR
+
+**COMMON MISTAKE TO AVOID:**
+- Claude frequently forgets to create new branches and works directly on existing branches
+- This mixes unrelated changes and makes PRs confusing
+- ALWAYS start with branch creation, no exceptions
+
 ## Architecture
 
 This is a Go-based news chat application using a 3-layered architecture:
@@ -104,7 +124,7 @@ migrate -path migrations -database $DATABASE_URL version
 
 - Server runs on port 8080 by default
 - Please feel free to disagree with me. If you disagree with something I say, tell me. Your critical feedback is essential.
-- Whenever we start a new feature pull main then checkout a new branch
+- Use Go's standard library structured logging
 ## IMPORTANT: Server Testing Protocol
 
 **ALWAYS follow this sequence when testing server changes:**
@@ -117,9 +137,7 @@ migrate -path migrations -database $DATABASE_URL version
 **The `kill %1` method is unreliable. Always use `lsof -ti:8080 | xargs kill -9` for consistent cleanup.**
 
 **Never leave servers running unattended after testing.**
-- when you run the server redirect logs to a file so that you can read them
-- When we start a new task, make sure we're not on main
-- use go's standard library structured logging
+- When you run the server redirect logs to a file so that you can read them
 
 ## Content Extraction Flow
 
@@ -164,4 +182,3 @@ git commit -m "Update frontend config from Terraform"
 - **Terraform** manages Firebase resources and generates configuration locally
 - **Frontend config** committed as `.env.local` (Firebase client config is public)
 - **CI/CD** has no dependencies on secrets or external services for frontend builds
-- when starting a new step make sure to pull main then create a new branch off of it
