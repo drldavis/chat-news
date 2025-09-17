@@ -25,7 +25,7 @@ export function MessageBubble({ message, className }: MessageBubbleProps) {
       {/* Avatar */}
       <Avatar className={cn(
         'h-8 w-8 shrink-0 mt-1 flex items-center justify-center',
-        isUser ? 'bg-primary text-primary-foreground' : 'bg-muted'
+        isUser ? 'bg-chat-assistant text-chat-assistant-foreground' : 'bg-primary text-white'
       )}>
         {isUser ? (
           <UserIcon className="h-4 w-4" />
@@ -42,9 +42,9 @@ export function MessageBubble({ message, className }: MessageBubbleProps) {
         {/* Message Bubble */}
         <Card className={cn(
           'px-4 py-3 shadow-sm border-0',
-          isUser 
-            ? 'bg-primary text-white' 
-            : 'bg-muted/50 text-foreground'
+          isUser
+            ? 'bg-chat-assistant text-chat-assistant-foreground'
+            : 'bg-primary text-white'
         )}>
           <p className="text-sm leading-relaxed whitespace-pre-wrap">
             {message.content}

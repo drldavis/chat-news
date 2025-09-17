@@ -4,10 +4,9 @@ import { Article } from '@/types/api';
 import { useChatWebSocket } from '@/hooks/useChatWebSocket';
 import { MessageBubble } from './MessageBubble';
 import { ChatInput } from './ChatInput';
+import { ArticleCard } from '@/components/feed/ArticleCard';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { ArrowTopRightOnSquareIcon, ChatBubbleBottomCenterTextIcon } from '@heroicons/react/24/outline';
+import { ChatBubbleBottomCenterTextIcon } from '@heroicons/react/24/outline';
 import { cn } from '@/lib/utils';
 
 interface ChatInterfaceProps {
@@ -34,55 +33,17 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
   };
 
   return (
-    <div className={cn('flex flex-col h-full', className)}>
-      {/* Article Header */}
-      <Card className="shrink-0 mb-4">
-        <CardHeader className="pb-3">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex-1 min-w-0">
-              <h1 className="text-lg font-semibold leading-6 text-foreground">
-                {article.title}
-              </h1>
-              <div className="flex items-center gap-3 mt-2 text-sm text-muted-foreground">
-                <span>by {article.author}</span>
-                <Badge variant="secondary" className="text-xs">
-                  {article.score} points
-                </Badge>
-              </div>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              asChild
-              className="shrink-0"
-            >
-              <a 
-                href={article.url} 
-                target="_blank" 
-                rel="noopener noreferrer"
-                aria-label="Open article in new tab"
-              >
-                <ArrowTopRightOnSquareIcon className="h-4 w-4 mr-2" />
-                Read Article
-              </a>
-            </Button>
-          </div>
-        </CardHeader>
-        {article.summary && (
-          <CardContent className="pt-0">
-            <p className="text-sm text-muted-foreground leading-relaxed">
-              {article.summary}
-            </p>
-          </CardContent>
-        )}
-      </Card>
-
+    <div className={cn('flex flex-col lg:flex-row h-full gap-4', className)}>
+      {/* Article Card - Sidebar on large screens */}
+      <div className="shrink-0 lg:w-96 lg:max-w-96 lg:h-full">
+        <ArticleCard article={article} showChatButton={false} showShareButton={true} fullHeight={true} />
+      </div>
 
       {/* Messages Container */}
-      <Card className="flex-1 flex flex-col overflow-hidden">
+      <Card className="flex-1 flex flex-col overflow-hidden min-h-0">
         <CardHeader className="shrink-0 py-3 border-b">
           <div className="flex items-center gap-2">
-            <ChatBubbleBottomCenterTextIcon className="h-5 w-5 text-primary" />
+            <ChatBubbleBottomCenterTextIcon className="h-5 w-5 text-accent" />
             <h2 className="text-base font-medium">
               Chat about this article
             </h2>
