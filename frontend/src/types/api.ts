@@ -80,7 +80,6 @@ export interface WebSocketMessage {
   type: 'auth' | 'join' | 'question' | 'get_history' | 'auth_success' | 'connected' | 'response' | 'history' | 'error';
   user_id?: string;
   message_id?: string;
-  previous_response_id?: string;
   message?: string;
   token?: string;
   history?: ChatHistoryMessage[];

@@ -21,10 +21,10 @@ func NewChatStore(db *sqlx.DB) *ChatStore {
 // CreateMessage stores a new chat message
 func (s *ChatStore) CreateMessage(message *types.ChatMessage) error {
 	query := `
-		INSERT INTO chat_messages (id, user_id, article_id, role, content, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO chat_messages (id, user_id, article_id, role, content, conversation_id, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 	`
-	
+
 	_, err := s.db.Exec(
 		query,
 		message.ID,
@@ -32,6 +32,7 @@ func (s *ChatStore) CreateMessage(message *types.ChatMessage) error {
 		message.ArticleID,
 		message.Role,
 		message.Content,
+		message.ConversationID,
 		message.CreatedAt,
 	)
 	
@@ -45,7 +46,7 @@ func (s *ChatStore) CreateMessage(message *types.ChatMessage) error {
 // GetMessagesByArticleAndUser retrieves chat messages for a specific article and user
 func (s *ChatStore) GetMessagesByArticleAndUser(articleID, userID string) ([]*types.ChatMessage, error) {
 	query := `
-		SELECT id, user_id, article_id, role, content, created_at
+		SELECT id, user_id, article_id, role, content, conversation_id, created_at
 		FROM chat_messages
 		WHERE article_id = $1 AND user_id = $2
 		ORDER BY created_at ASC
@@ -64,7 +65,7 @@ func (s *ChatStore) GetMessagesByArticleAndUser(articleID, userID string) ([]*ty
 // GetRecentMessages retrieves recent messages for an article (for context)
 func (s *ChatStore) GetRecentMessages(articleID string, limit int) ([]*types.ChatMessage, error) {
 	query := `
-		SELECT id, user_id, article_id, role, content, created_at
+		SELECT id, user_id, article_id, role, content, conversation_id, created_at
 		FROM chat_messages
 		WHERE article_id = $1
 		ORDER BY created_at DESC

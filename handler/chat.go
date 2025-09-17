@@ -49,7 +49,6 @@ type ChatMessage struct {
 	Type               string               `json:"type"`
 	UserID             string               `json:"user_id,omitempty"`
 	MessageID          string               `json:"message_id,omitempty"`
-	PreviousResponseID string               `json:"previous_response_id,omitempty"` // OpenAI response ID for conversation context
 	Message            string               `json:"message,omitempty"`
 	Token              string               `json:"token,omitempty"`              // Auth token for authentication
 	History            []ChatHistoryMessage `json:"history,omitempty"`            // For structured history responses
@@ -287,7 +286,8 @@ func (h *ChatHandler) handleJoinMessage(conn *websocket.Conn, userID, articleID 
 	// Join logic (validation of user permissions, etc.) will be implemented in Step 2 with service layer
 	slog.Info("User joined chat",
 		"user_id", userID,
-		"article_id", articleID)
+		"article_id", articleID,
+		"message_type", msg.Type)
 }
 
 // handleQuestionMessage processes user questions
@@ -295,9 +295,14 @@ func (h *ChatHandler) handleQuestionMessage(conn *websocket.Conn, userID, articl
 	// Generate message ID server-side
 	messageID := uuid.New().String()
 
+	slog.Info("Received chat message",
+		"user_id", userID,
+		"article_id", articleID,
+		"message", msg.Message)
+
 	// Process chat message using service layer
 	ctx := context.Background()
-	response, err := h.chatService.ProcessChatMessage(ctx, userID, articleID, msg.Message, msg.PreviousResponseID)
+	response, err := h.chatService.ProcessChatMessage(ctx, userID, articleID, msg.Message)
 	if err != nil {
 		slog.Error("Failed to process chat message",
 			"user_id", userID,
@@ -317,9 +322,9 @@ func (h *ChatHandler) handleQuestionMessage(conn *websocket.Conn, userID, articl
 	// Send complete response
 	chatResponse := ChatMessage{
 		Type:               "response",
-		MessageID:          messageID,
-		Message:            response.Content,
-		PreviousResponseID: response.ResponseID, // Send back the OpenAI response ID for future requests
+		MessageID: messageID,
+		Message:   response.Content,
+		// Note: Conversation context is now handled by OpenAI conversation containers
 	}
 	if err := conn.WriteJSON(chatResponse); err != nil {
 		slog.Error("Failed to send chat response", "error", err)
@@ -331,7 +336,8 @@ func (h *ChatHandler) handleQuestionMessage(conn *websocket.Conn, userID, articl
 func (h *ChatHandler) handleHistoryMessage(conn *websocket.Conn, userID, articleID string, msg ChatMessage) {
 	slog.Info("Chat history requested",
 		"user_id", userID,
-		"article_id", articleID)
+		"article_id", articleID,
+		"message_type", msg.Type)
 
 	// Retrieve chat history using service layer
 	history, err := h.chatService.GetChatHistory(userID, articleID)

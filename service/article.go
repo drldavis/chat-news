@@ -78,7 +78,7 @@ func (s *ArticleService) IngestArticles(limit int) (*types.IngestResponse, error
 		wg.Add(1)
 		go func(story *connection.HNStory) {
 			defer wg.Done()
-			semaphore <- struct{}{} // Acquire
+			semaphore <- struct{}{}        // Acquire
 			defer func() { <-semaphore }() // Release
 
 			err := s.processStoryThreadSafe(story, response)
@@ -99,10 +99,10 @@ func (s *ArticleService) IngestArticles(limit int) (*types.IngestResponse, error
 	// Convert back to regular response
 	finalResponse := &types.IngestResponse{
 		ProcessedArticles: response.ProcessedArticles,
-		NewArticles:      response.getNewArticles(),
-		UpdatedArticles:  0, // We don't update existing articles, only skip them
-		SkippedArticles:  response.getSkippedArticles(),
-		Errors:          response.getErrors(),
+		NewArticles:       response.getNewArticles(),
+		UpdatedArticles:   0, // We don't update existing articles, only skip them
+		SkippedArticles:   response.getSkippedArticles(),
+		Errors:            response.getErrors(),
 	}
 
 	return finalResponse, nil
@@ -111,10 +111,10 @@ func (s *ArticleService) IngestArticles(limit int) (*types.IngestResponse, error
 // safeIngestResponse provides thread-safe counters for concurrent processing
 type safeIngestResponse struct {
 	ProcessedArticles int
-	newArticles      int
-	skippedArticles  int
-	errors           []string
-	mu               sync.Mutex
+	newArticles       int
+	skippedArticles   int
+	errors            []string
+	mu                sync.Mutex
 }
 
 func (r *safeIngestResponse) incrementNew() {
@@ -179,7 +179,7 @@ func (s *ArticleService) processStoryThreadSafe(story *connection.HNStory, respo
 		response.incrementSkipped()
 		return nil
 	}
-	
+
 	// Log extraction success/failure rates for monitoring
 	if content == "" {
 		slog.Warn("Content extraction returned empty content", "url", story.URL, "reason", "validation failed")
@@ -190,7 +190,7 @@ func (s *ArticleService) processStoryThreadSafe(story *connection.HNStory, respo
 	// For articles with empty content, we'll still create the article record but skip LLM processing
 	// Analysis and summary will use fallbacks when needed
 	var analysis, summary string
-	
+
 	if content != "" {
 		// Generate LLM analysis
 		analysis, err = s.openaiClient.AnalyzeArticle(story.Title, content)
@@ -206,7 +206,7 @@ func (s *ArticleService) processStoryThreadSafe(story *connection.HNStory, respo
 	} else {
 		// For empty content, fallback to OpenAI web search for analysis and summary
 		slog.Info("Content extraction failed, falling back to OpenAI web search", "url", story.URL)
-		
+
 		// Generate analysis using OpenAI web search
 		analysis, err = s.openaiClient.AnalyzeArticleWithSearch(story.Title, story.URL)
 		if err != nil {
@@ -218,7 +218,7 @@ func (s *ArticleService) processStoryThreadSafe(story *connection.HNStory, respo
 		if err != nil {
 			return fmt.Errorf("failed to generate summary: %w", err)
 		}
-		
+
 		slog.Info("OpenAI web search fallback completed successfully", "url", story.URL)
 		// Note: We still store empty content in the database, but we have proper analysis/summary
 	}
