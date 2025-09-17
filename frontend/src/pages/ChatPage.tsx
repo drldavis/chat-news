@@ -190,7 +190,7 @@ export default function ChatPage() {
   if (pageState.article) {
     return (
       <div className="min-h-screen bg-background">
-        <div className="container mx-auto px-4 py-8 max-w-4xl">
+        <div className="container mx-auto px-4 py-8">
           {/* Navigation Header */}
           <div className="flex items-center gap-4 mb-6">
             <Button
@@ -205,7 +205,7 @@ export default function ChatPage() {
           </div>
 
           {/* Chat Interface */}
-          <div className="h-[calc(100vh-12rem)]">
+          <div className="h-[calc(100vh-8rem)]">
             <ChatInterface
               article={pageState.article}
               userId={user?.uid}

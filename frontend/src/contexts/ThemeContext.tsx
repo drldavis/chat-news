@@ -56,19 +56,18 @@ interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [currentTheme, setCurrentTheme] = useState<ThemeName>('light');
+  // Initialize with a function to avoid race conditions
+  const [currentTheme, setCurrentTheme] = useState<ThemeName>(() => {
+    // Check if we're in a browser environment
+    if (typeof window === 'undefined') return 'cyberpunk';
 
-  // Load theme from localStorage and system preference on mount
-  useEffect(() => {
     const savedTheme = localStorage.getItem('newsChatTheme') as ThemeName;
     if (savedTheme && themes[savedTheme]) {
-      setCurrentTheme(savedTheme);
-    } else {
-      // If no saved theme, use system preference
-      const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      setCurrentTheme(systemPrefersDark ? 'dark' : 'light');
+      return savedTheme;
     }
-  }, []);
+    // Default to cyberpunk if no saved theme
+    return 'cyberpunk';
+  });
 
   // Apply theme to document
   useEffect(() => {

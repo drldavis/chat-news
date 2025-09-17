@@ -79,7 +79,7 @@ export function FeedContainer() {
     <div className="container mx-auto px-4 py-8">
       <div className="space-y-6">
         {displayData.articles.map((article) => (
-          <ArticleCard key={article.id} article={article} />
+          <ArticleCard key={article.id} article={article} enableHoverEffects={true} />
         ))}
       </div>
 
