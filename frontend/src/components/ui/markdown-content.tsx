@@ -43,7 +43,7 @@ export function MarkdownContent({ content, className }: MarkdownContentProps) {
           ),
 
           // Code
-          code: ({ node, inline, className, children, ...props }: any) => {
+          code: ({ node: _node, inline, className, children, ...props }: any) => {
             const match = /language-(\w+)/.exec(className || '');
             const language = match ? match[1] : '';
 
