@@ -131,7 +131,7 @@ html.dark.theme-cyberpunk {
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground text-sm;
     transition: background-color 0.3s ease, color 0.3s ease;
   }
 
@@ -182,5 +182,45 @@ html.dark.theme-cyberpunk {
                 linear-gradient(90deg, #ff0080, #00ccff, #00cc66) border-box;
     transform: translateY(-2px);
     box-shadow: 0 8px 25px rgba(255, 0, 128, 0.3);
+  }
+
+  /* Markdown Content Styling */
+  .markdown-content {
+    line-height: 1.6;
+  }
+
+  /* Fix list item paragraphs to display inline */
+  .markdown-content li > p {
+    display: inline;
+    margin: 0;
+  }
+
+  /* Cyberpunk markdown code blocks */
+  .theme-cyberpunk .markdown-content pre {
+    border: var(--cyberpunk-border-width) solid var(--accent) !important;
+    box-shadow: 0 0 10px rgba(0, 255, 65, 0.3) !important;
+  }
+
+  /* Cyberpunk markdown inline code */
+  .theme-cyberpunk .markdown-content code {
+    border: 1px solid var(--accent) !important;
+    color: var(--accent) !important;
+    background: rgba(0, 255, 65, 0.1) !important;
+  }
+
+  /* Cyberpunk markdown blockquotes */
+  .theme-cyberpunk .markdown-content blockquote {
+    border-left-color: var(--accent) !important;
+    background: rgba(0, 255, 65, 0.05) !important;
+  }
+
+  /* Cyberpunk markdown tables */
+  .theme-cyberpunk .markdown-content table {
+    border: var(--cyberpunk-border-width) solid var(--border) !important;
+  }
+
+  .theme-cyberpunk .markdown-content th,
+  .theme-cyberpunk .markdown-content td {
+    border-color: var(--border) !important;
   }
 }

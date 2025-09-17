@@ -205,7 +205,7 @@ export default function ChatPage() {
           </div>
 
           {/* Chat Interface */}
-          <div className="h-[calc(100vh-12rem)]">
+          <div className="h-[calc(100vh-8rem)]">
             <ChatInterface
               article={pageState.article}
               userId={user?.uid}

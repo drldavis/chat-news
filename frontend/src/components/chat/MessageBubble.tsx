@@ -2,6 +2,7 @@
 import { ChatMessage } from '@/types/api';
 import { Card } from '@/components/ui/card';
 import { Avatar } from '@/components/ui/avatar';
+import { MarkdownContent } from '@/components/ui/markdown-content';
 import { UserIcon, CpuChipIcon } from '@heroicons/react/24/outline';
 import { formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
@@ -18,13 +19,13 @@ export function MessageBubble({ message, className }: MessageBubbleProps) {
 
   return (
     <div className={cn(
-      'flex gap-3 max-w-[80%] items-start',
+      'flex gap-1 lg:gap-3 max-w-[80%] items-start',
       isUser ? 'ml-auto flex-row-reverse' : 'mr-auto',
       className
     )}>
       {/* Avatar */}
       <Avatar className={cn(
-        'h-8 w-8 shrink-0 mt-1 flex items-center justify-center',
+        'hidden md:flex h-8 w-8 shrink-0 mt-1 items-center justify-center',
         isUser ? 'bg-chat-assistant text-chat-assistant-foreground' : 'bg-primary text-white'
       )}>
         {isUser ? (
@@ -41,14 +42,14 @@ export function MessageBubble({ message, className }: MessageBubbleProps) {
       )}>
         {/* Message Bubble */}
         <Card className={cn(
-          'px-4 py-3 shadow-sm border-0',
+          'px-2 py-2 lg:px-4 lg:py-3 shadow-sm border-0',
           isUser
             ? 'bg-chat-assistant text-chat-assistant-foreground'
             : 'bg-primary text-white'
         )}>
-          <p className="text-sm leading-relaxed whitespace-pre-wrap">
-            {message.content}
-          </p>
+          <MarkdownContent
+            content={message.content}
+          />
         </Card>
 
         {/* Timestamp */}

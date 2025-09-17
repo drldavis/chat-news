@@ -27,7 +27,7 @@ export function ChatInput({ onSendMessage, disabled, placeholder }: ChatInputPro
   };
 
   return (
-    <div className="border-t p-4">
+    <div className="border-t p-2 lg:p-4">
       <div className="flex gap-2">
         <Input
           value={message}

@@ -34,14 +34,21 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
 
   return (
     <div className={cn('flex flex-col lg:flex-row h-full gap-4', className)}>
-      {/* Article Card - Sidebar on large screens */}
+      {/* Article Card - Compact on mobile, full sidebar on large screens */}
       <div className="shrink-0 lg:w-96 lg:max-w-96 lg:h-full">
-        <ArticleCard article={article} showChatButton={false} showShareButton={true} fullHeight={true} />
+        {/* Mobile: Compact version */}
+        <div className="block lg:hidden">
+          <ArticleCard article={article} showChatButton={false} showShareButton={true} compact={true} />
+        </div>
+        {/* Desktop: Full version */}
+        <div className="hidden lg:block h-full">
+          <ArticleCard article={article} showChatButton={false} showShareButton={true} fullHeight={true} />
+        </div>
       </div>
 
       {/* Messages Container */}
       <Card className="flex-1 flex flex-col overflow-hidden min-h-0">
-        <CardHeader className="shrink-0 py-3 border-b">
+        <CardHeader className="shrink-0 py-2 lg:py-3 border-b">
           <div className="flex items-center gap-2">
             <ChatBubbleBottomCenterTextIcon className="h-5 w-5 text-accent" />
             <h2 className="text-base font-medium">
