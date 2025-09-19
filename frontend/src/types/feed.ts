@@ -1,0 +1,1 @@
+export type FeedTab = 'for-you' | 'top-stories';

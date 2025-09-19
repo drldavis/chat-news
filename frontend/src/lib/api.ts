@@ -148,12 +148,28 @@ export class ApiClient {
    */
   async getFeed(params: FeedParams = {}): Promise<FeedResponse> {
     const searchParams = new URLSearchParams();
-    
+
     if (params.limit) searchParams.set('limit', params.limit.toString());
     if (params.offset) searchParams.set('offset', params.offset.toString());
 
     const query = searchParams.toString();
     const endpoint = `/api/feed${query ? `?${query}` : ''}`;
+
+    return this.request<FeedResponse>(endpoint);
+  }
+
+  /**
+   * Get top stories feed (HN score-based ranking, no personalization)
+   * Available to all users regardless of preference vector status
+   */
+  async getTopStoriesFeed(params: FeedParams = {}): Promise<FeedResponse> {
+    const searchParams = new URLSearchParams();
+
+    if (params.limit) searchParams.set('limit', params.limit.toString());
+    if (params.offset) searchParams.set('offset', params.offset.toString());
+
+    const query = searchParams.toString();
+    const endpoint = `/api/feed/top-stories${query ? `?${query}` : ''}`;
 
     return this.request<FeedResponse>(endpoint);
   }
@@ -166,12 +182,6 @@ export class ApiClient {
     return this.request<Article>(`/api/articles/${id}`);
   }
 
-  /**
-   * Health check endpoint - no authentication required
-   */
-  async getHealth(): Promise<{ status: string }> {
-    return this.request<{ status: string }>('/api/health');
-  }
 }
 
 // =============================================================================

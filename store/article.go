@@ -157,13 +157,23 @@ func (s *ArticleStore) GetSimilarArticles(userVector types.Vector, limit, offset
 		return nil, 0, fmt.Errorf("failed to count articles: %w", err)
 	}
 	
-	// Get similar articles using vector similarity
+	// Get similar articles using composite ranking (similarity + quality + freshness)
 	query := `
-		SELECT id, external_id, title, url, content, summary, analysis, score, author, 
+		SELECT id, external_id, title, url, content, summary, analysis, score, author,
 		       published_at, created_at, updated_at, content_vector, analysis_vector,
-		       (content_vector <=> $1::vector) AS similarity
-		FROM articles 
-		ORDER BY similarity ASC, score DESC
+		       (content_vector <=> $1::vector) AS content_similarity,
+		       (analysis_vector <=> $1::vector) AS analysis_similarity,
+		       (
+		         -- Similarity components (invert distance: lower distance = higher score)
+		         (2.0 - (content_vector <=> $1::vector)) * 0.4 +
+		         (2.0 - (analysis_vector <=> $1::vector)) * 0.3 +
+		         -- Quality component (normalize by max score in dataset)
+		         (score / (SELECT MAX(score) FROM articles)::float) * 0.2 +
+		         -- Freshness component (time decay)
+		         EXP(-EXTRACT(EPOCH FROM (NOW() - published_at)) / 3600 / 48) * 0.1
+		       ) AS personalized_score
+		FROM articles
+		ORDER BY personalized_score DESC
 		LIMIT $2 OFFSET $3
 	`
 	
@@ -236,6 +246,41 @@ func (s *ArticleStore) GetTopDailyArticles(limit, offset int) ([]types.Article, 
 		return nil, 0, fmt.Errorf("failed to get top daily articles: %w", err)
 	}
 	
+	return articles, total, nil
+}
+
+// GetTopStoriesWithTimeDecay gets articles ranked by HN score with time decay
+// Uses formula: score × e^(-age_in_hours / 24)
+func (s *ArticleStore) GetTopStoriesWithTimeDecay(limit, offset int) ([]types.Article, int, error) {
+	// First get the total count
+	countQuery := `SELECT COUNT(*) FROM articles`
+	var total int
+	if err := s.db.Get(&total, countQuery); err != nil {
+		return nil, 0, fmt.Errorf("failed to count articles: %w", err)
+	}
+
+	// Get articles with time decay ranking
+	// PostgreSQL: EXTRACT(EPOCH FROM (NOW() - published_at)) / 3600 gets age in hours
+	// EXP(-age_in_hours / 24) applies exponential decay with 24-hour half-life
+	query := `
+		SELECT id, external_id, title, url, content, summary, analysis, score, author,
+		       published_at, created_at, updated_at, content_vector, analysis_vector
+		FROM articles
+		ORDER BY (
+			score * EXP(
+				-EXTRACT(EPOCH FROM (NOW() - published_at)) / 3600 / 48
+			)
+		) DESC,
+		published_at DESC
+		LIMIT $1 OFFSET $2
+	`
+
+	var articles []types.Article
+	err := s.db.Select(&articles, query, limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to get top stories with time decay: %w", err)
+	}
+
 	return articles, total, nil
 }
 
