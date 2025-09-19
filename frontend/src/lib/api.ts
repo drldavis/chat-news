@@ -1,4 +1,4 @@
-import { FeedResponse, FeedParams, Article } from '@/types/api';
+import { FeedResponse, FeedParams, Article, Topic } from '@/types/api';
 import { auth } from './firebase';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
@@ -180,6 +180,26 @@ export class ApiClient {
    */
   async getArticle(id: string): Promise<Article> {
     return this.request<Article>(`/api/articles/${id}`);
+  }
+
+  /**
+   * Get available onboarding topics
+   * Public endpoint - no authentication required
+   */
+  async getOnboardingTopics(): Promise<{ topics: Topic[] }> {
+    return this.request<{ topics: Topic[] }>('/api/onboarding/topics');
+  }
+
+  /**
+   * Complete onboarding with selected topics
+   * Requires authentication
+   */
+  async completeOnboarding(selectedTopics: string[]): Promise<{ status: string }> {
+    return this.request<{ status: string }>('/api/onboarding/complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ selected_topics: selectedTopics }),
+    });
   }
 
 }

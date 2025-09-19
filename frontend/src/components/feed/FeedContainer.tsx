@@ -4,6 +4,7 @@ import { useFeed, useTopStoriesFeed } from '@/hooks/feedHooks';
 import { ArticleCard } from './ArticleCard';
 import { FeedSkeleton } from './FeedSkeleton';
 import { FeedTabs } from './FeedTabs';
+import { OnboardingModal } from '@/components/onboarding/OnboardingModal';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ChevronLeftIcon, ChevronRightIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
@@ -54,6 +55,7 @@ export function FeedContainer() {
   const { isAuthenticated } = useAuth();
   const [activeTab, setActiveTab] = useState<FeedTab>(getStoredTab);
   const [currentPage, setCurrentPage] = useState(1);
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
   const offset = (currentPage - 1) * ARTICLES_PER_PAGE;
 
@@ -79,6 +81,11 @@ export function FeedContainer() {
     setCurrentPage(1);
   };
 
+  const handleOnboardingComplete = () => {
+    setShowOnboarding(false);
+    // The modal will invalidate queries, so the feed will automatically refresh
+  };
+
   if (!isAuthenticated) {
     return null; // AuthProvider will handle showing login
   }
@@ -95,8 +102,11 @@ export function FeedContainer() {
         <div className="text-center py-12">
           <Alert className="max-w-md mx-auto">
             <ExclamationTriangleIcon className="h-4 w-4" />
-            <AlertDescription>
-              Please complete your onboarding to see personalized content.
+            <AlertDescription className="space-y-4">
+              <p>Complete your onboarding to see personalized content.</p>
+              <Button onClick={() => setShowOnboarding(true)} size="sm">
+                Get Started
+              </Button>
             </AlertDescription>
           </Alert>
         </div>
@@ -180,6 +190,11 @@ export function FeedContainer() {
         className="mb-6"
       />
       {renderContent()}
+
+      <OnboardingModal
+        isOpen={showOnboarding}
+        onComplete={handleOnboardingComplete}
+      />
     </FeedLayout>
   );
 }

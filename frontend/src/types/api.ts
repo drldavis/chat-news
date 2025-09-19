@@ -33,6 +33,13 @@ export interface User {
   onboarding_completed: boolean;
 }
 
+export interface Topic {
+  id: string;
+  name: string;
+  description: string;
+  embedding: number[];
+}
+
 export interface IngestResponse {
   processed_articles: number;
   new_articles: number;

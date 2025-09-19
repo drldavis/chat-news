@@ -365,3 +365,4 @@ func (s *ArticleService) GetByID(id string) (*types.Article, error) {
 func (s *ArticleService) CleanupOldArticles(olderThan time.Duration) (int, error) {
 	return s.articleStore.DeleteOldArticles(olderThan)
 }
+

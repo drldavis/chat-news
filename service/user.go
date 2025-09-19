@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/drldavis/chat-news/store"
 	"github.com/drldavis/chat-news/types"
@@ -59,12 +60,12 @@ func (s *UserService) CompleteOnboarding(userID string, selectedTopics []string)
 	}
 	
 	// Find selected topics and average their embeddings
-	var selectedEmbeddings [][]float32
+	var selectedEmbeddings []types.Vector
 	topicMap := make(map[string]types.Topic)
 	for _, topic := range topics {
 		topicMap[topic.ID] = topic
 	}
-	
+
 	for _, topicID := range selectedTopics {
 		if topic, exists := topicMap[topicID]; exists {
 			selectedEmbeddings = append(selectedEmbeddings, topic.Embedding)
@@ -78,8 +79,14 @@ func (s *UserService) CompleteOnboarding(userID string, selectedTopics []string)
 	// Average the embeddings to create initial preference vector
 	preferencesVector := s.averageEmbeddings(selectedEmbeddings)
 	
+	// Convert Vector to []float32 for store layer compatibility
+	preferencesFloat32 := make([]float32, len(preferencesVector))
+	for i, v := range preferencesVector {
+		preferencesFloat32[i] = float32(v)
+	}
+
 	// Update user preferences
-	err = s.userStore.UpdatePreferences(userID, preferencesVector)
+	err = s.userStore.UpdatePreferences(userID, preferencesFloat32)
 	if err != nil {
 		return fmt.Errorf("failed to update preferences: %w", err)
 	}
@@ -115,63 +122,69 @@ func (s *UserService) UpdatePreferencesFromFeedback(userID string, articleEmbedd
 	
 	// Apply weighted moving average
 	// newPrefs = (1 - weight) * oldPrefs + weight * articleEmbedding
-	newPreferences := make([]float32, len(user.PreferencesVector))
+	newPreferencesVector := make(types.Vector, len(user.PreferencesVector))
 	for i := range user.PreferencesVector {
-		newPreferences[i] = (1-weight)*user.PreferencesVector[i] + weight*articleEmbedding[i]
+		newPreferencesVector[i] = (1-float64(weight))*float64(user.PreferencesVector[i]) + float64(weight)*float64(articleEmbedding[i])
 	}
-	
+
 	// Normalize the vector (optional, but can help maintain consistency)
-	newPreferences = s.normalizeVector(newPreferences)
-	
+	normalizedVector := s.normalizeVector(newPreferencesVector)
+
+	// Convert Vector to []float32 for store layer compatibility
+	newPreferences := make([]float32, len(normalizedVector))
+	for i, v := range normalizedVector {
+		newPreferences[i] = float32(v)
+	}
+
 	return s.userStore.UpdatePreferences(user.ID, newPreferences)
 }
 
 // averageEmbeddings computes the average of multiple embedding vectors
-func (s *UserService) averageEmbeddings(embeddings [][]float32) []float32 {
+func (s *UserService) averageEmbeddings(embeddings []types.Vector) types.Vector {
 	if len(embeddings) == 0 {
 		return nil
 	}
-	
+
 	dimensions := len(embeddings[0])
-	result := make([]float32, dimensions)
-	
+	result := make(types.Vector, dimensions)
+
 	// Sum all embeddings
 	for _, embedding := range embeddings {
 		for i, value := range embedding {
 			result[i] += value
 		}
 	}
-	
+
 	// Divide by count to get average
-	count := float32(len(embeddings))
+	count := float64(len(embeddings))
 	for i := range result {
 		result[i] /= count
 	}
-	
+
 	return s.normalizeVector(result)
 }
 
 // normalizeVector normalizes a vector to unit length
-func (s *UserService) normalizeVector(vector []float32) []float32 {
-	var magnitude float32
-	
+func (s *UserService) normalizeVector(vector types.Vector) types.Vector {
+	var magnitude float64
+
 	// Calculate magnitude
 	for _, value := range vector {
 		magnitude += value * value
 	}
-	
+
 	if magnitude == 0 {
 		return vector // Avoid division by zero
 	}
-	
-	magnitude = float32(1.0 / (magnitude * magnitude)) // sqrt then invert
-	
+
+	magnitude = 1.0 / math.Sqrt(magnitude) // proper normalization: 1/sqrt(sum_of_squares)
+
 	// Normalize
-	result := make([]float32, len(vector))
+	result := make(types.Vector, len(vector))
 	for i, value := range vector {
 		result[i] = value * magnitude
 	}
-	
+
 	return result
 }
 
