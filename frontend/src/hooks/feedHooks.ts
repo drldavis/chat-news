@@ -28,6 +28,19 @@ export function useFeed(params: FeedParams & { enabled?: boolean } = {}) {
     },
     staleTime: 30 * 60 * 1000, // 30 minutes (per specification)
     enabled,
+    retry: (failureCount, error) => {
+      // Don't retry for user state errors (422) like missing preference vector
+      const feedError = error as any;
+      if (feedError?.status === 422 || feedError?.message?.toLowerCase().includes('preference')) {
+        return false;
+      }
+      // Don't retry for auth errors
+      if (error instanceof AuthError) {
+        return false;
+      }
+      // Default retry behavior for network/server errors (max 3 retries)
+      return failureCount < 3;
+    },
   });
 }
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useFeed, useTopStoriesFeed } from '@/hooks/feedHooks';
 import { ArticleCard } from './ArticleCard';
@@ -86,6 +86,14 @@ export function FeedContainer() {
     // The modal will invalidate queries, so the feed will automatically refresh
   };
 
+  // Automatically show onboarding modal when preference vector is missing
+  useEffect(() => {
+    const isMissingPreferenceVector = activeTab === 'for-you' && error && isPreferenceVectorError(error);
+    if (isMissingPreferenceVector) {
+      setShowOnboarding(true);
+    }
+  }, [activeTab, error]);
+
   if (!isAuthenticated) {
     return null; // AuthProvider will handle showing login
   }
@@ -102,11 +110,8 @@ export function FeedContainer() {
         <div className="text-center py-12">
           <Alert className="max-w-md mx-auto">
             <ExclamationTriangleIcon className="h-4 w-4" />
-            <AlertDescription className="space-y-4">
-              <p>Complete your onboarding to see personalized content.</p>
-              <Button onClick={() => setShowOnboarding(true)} size="sm">
-                Get Started
-              </Button>
+            <AlertDescription>
+              <p>Setting up your personalized feed...</p>
             </AlertDescription>
           </Alert>
         </div>

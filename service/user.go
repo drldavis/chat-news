@@ -44,7 +44,7 @@ func (s *UserService) GetOrCreateUser(firebaseUserID, email string) (*types.User
 	return newUser, nil
 }
 
-func (s *UserService) UpdatePreferences(userID string, preferences []float32) error {
+func (s *UserService) UpdatePreferences(userID string, preferences types.Vector) error {
 	if len(preferences) != 1536 {
 		return fmt.Errorf("preferences vector must be 1536 dimensions, got %d", len(preferences))
 	}
@@ -79,14 +79,8 @@ func (s *UserService) CompleteOnboarding(userID string, selectedTopics []string)
 	// Average the embeddings to create initial preference vector
 	preferencesVector := s.averageEmbeddings(selectedEmbeddings)
 	
-	// Convert Vector to []float32 for store layer compatibility
-	preferencesFloat32 := make([]float32, len(preferencesVector))
-	for i, v := range preferencesVector {
-		preferencesFloat32[i] = float32(v)
-	}
-
 	// Update user preferences
-	err = s.userStore.UpdatePreferences(userID, preferencesFloat32)
+	err = s.userStore.UpdatePreferences(userID, preferencesVector)
 	if err != nil {
 		return fmt.Errorf("failed to update preferences: %w", err)
 	}
@@ -104,7 +98,7 @@ func (s *UserService) GetTopics() ([]types.Topic, error) {
 	return s.userStore.GetTopics()
 }
 
-func (s *UserService) UpdatePreferencesFromFeedback(userID string, articleEmbedding []float32, weight float32) error {
+func (s *UserService) UpdatePreferencesFromFeedback(userID string, articleEmbedding types.Vector, weight float32) error {
 	// Get current user preferences
 	user, err := s.userStore.GetUserByFirebaseID(userID)
 	if err != nil {
@@ -124,19 +118,13 @@ func (s *UserService) UpdatePreferencesFromFeedback(userID string, articleEmbedd
 	// newPrefs = (1 - weight) * oldPrefs + weight * articleEmbedding
 	newPreferencesVector := make(types.Vector, len(user.PreferencesVector))
 	for i := range user.PreferencesVector {
-		newPreferencesVector[i] = (1-float64(weight))*float64(user.PreferencesVector[i]) + float64(weight)*float64(articleEmbedding[i])
+		newPreferencesVector[i] = (1-float64(weight))*user.PreferencesVector[i] + float64(weight)*articleEmbedding[i]
 	}
 
 	// Normalize the vector (optional, but can help maintain consistency)
 	normalizedVector := s.normalizeVector(newPreferencesVector)
 
-	// Convert Vector to []float32 for store layer compatibility
-	newPreferences := make([]float32, len(normalizedVector))
-	for i, v := range normalizedVector {
-		newPreferences[i] = float32(v)
-	}
-
-	return s.userStore.UpdatePreferences(user.ID, newPreferences)
+	return s.userStore.UpdatePreferences(user.ID, normalizedVector)
 }
 
 // averageEmbeddings computes the average of multiple embedding vectors

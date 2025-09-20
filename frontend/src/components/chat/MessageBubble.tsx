@@ -42,7 +42,7 @@ export function MessageBubble({ message, className }: MessageBubbleProps) {
       )}>
         {/* Message Bubble */}
         <Card className={cn(
-          'px-2 py-2 lg:px-4 lg:py-3 shadow-sm border-0',
+          'px-2 py-2 lg:px-4 lg:py-3 shadow-sm border-0 text-sm',
           isUser
             ? 'bg-chat-assistant text-chat-assistant-foreground'
             : 'bg-primary text-white'
