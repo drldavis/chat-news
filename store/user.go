@@ -5,7 +5,6 @@ import (
 
 	"github.com/drldavis/chat-news/types"
 	"github.com/jmoiron/sqlx"
-	"github.com/lib/pq"
 )
 
 type UserStore struct {
@@ -15,6 +14,7 @@ type UserStore struct {
 func NewUserStore(db *sqlx.DB) *UserStore {
 	return &UserStore{db: db}
 }
+
 
 func (s *UserStore) CreateUser(user *types.CreateUserRequest) (*types.User, error) {
 	query := `
@@ -51,7 +51,7 @@ func (s *UserStore) GetUserByFirebaseID(firebaseUserID string) (*types.User, err
 	`
 	
 	var user types.User
-	var preferencesVector pq.Float32Array
+	var preferencesVector types.Vector
 	
 	err := s.db.QueryRowx(query, firebaseUserID).Scan(
 		&user.ID,
@@ -71,18 +71,18 @@ func (s *UserStore) GetUserByFirebaseID(firebaseUserID string) (*types.User, err
 		return nil, fmt.Errorf("failed to get user: %w", err)
 	}
 	
-	user.PreferencesVector = []float32(preferencesVector)
+	user.PreferencesVector = preferencesVector
 	return &user, nil
 }
 
-func (s *UserStore) UpdatePreferences(userID string, preferences []float32) error {
+func (s *UserStore) UpdatePreferences(userID string, preferences types.Vector) error {
 	query := `
 		UPDATE users 
 		SET preferences_vector = $1, last_active = NOW()
 		WHERE id = $2
 	`
 	
-	_, err := s.db.Exec(query, pq.Float32Array(preferences), userID)
+	_, err := s.db.Exec(query, preferences.String(), userID)
 	if err != nil {
 		return fmt.Errorf("failed to update user preferences: %w", err)
 	}
@@ -114,7 +114,7 @@ func (s *UserStore) GetByID(userID string) (*types.User, error) {
 	`
 	
 	var user types.User
-	var preferencesVector pq.Float32Array
+	var preferencesVector types.Vector
 	
 	err := s.db.QueryRowx(query, userID).Scan(
 		&user.ID,
@@ -134,7 +134,7 @@ func (s *UserStore) GetByID(userID string) (*types.User, error) {
 		return nil, fmt.Errorf("failed to get user: %w", err)
 	}
 	
-	user.PreferencesVector = []float32(preferencesVector)
+	user.PreferencesVector = preferencesVector
 	return &user, nil
 }
 

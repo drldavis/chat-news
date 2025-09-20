@@ -1,4 +1,4 @@
-import { FeedResponse, FeedParams, Article } from '@/types/api';
+import { FeedResponse, FeedParams, Article, Topic } from '@/types/api';
 import { auth } from './firebase';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
@@ -148,12 +148,28 @@ export class ApiClient {
    */
   async getFeed(params: FeedParams = {}): Promise<FeedResponse> {
     const searchParams = new URLSearchParams();
-    
+
     if (params.limit) searchParams.set('limit', params.limit.toString());
     if (params.offset) searchParams.set('offset', params.offset.toString());
 
     const query = searchParams.toString();
     const endpoint = `/api/feed${query ? `?${query}` : ''}`;
+
+    return this.request<FeedResponse>(endpoint);
+  }
+
+  /**
+   * Get top stories feed (HN score-based ranking, no personalization)
+   * Available to all users regardless of preference vector status
+   */
+  async getTopStoriesFeed(params: FeedParams = {}): Promise<FeedResponse> {
+    const searchParams = new URLSearchParams();
+
+    if (params.limit) searchParams.set('limit', params.limit.toString());
+    if (params.offset) searchParams.set('offset', params.offset.toString());
+
+    const query = searchParams.toString();
+    const endpoint = `/api/feed/top-stories${query ? `?${query}` : ''}`;
 
     return this.request<FeedResponse>(endpoint);
   }
@@ -167,11 +183,25 @@ export class ApiClient {
   }
 
   /**
-   * Health check endpoint - no authentication required
+   * Get available onboarding topics
+   * Public endpoint - no authentication required
    */
-  async getHealth(): Promise<{ status: string }> {
-    return this.request<{ status: string }>('/api/health');
+  async getOnboardingTopics(): Promise<{ topics: Topic[] }> {
+    return this.request<{ topics: Topic[] }>('/api/onboarding/topics');
   }
+
+  /**
+   * Complete onboarding with selected topics
+   * Requires authentication
+   */
+  async completeOnboarding(selectedTopics: string[]): Promise<{ status: string }> {
+    return this.request<{ status: string }>('/api/onboarding/complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ selected_topics: selectedTopics }),
+    });
+  }
+
 }
 
 // =============================================================================

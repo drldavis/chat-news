@@ -20,10 +20,17 @@ func NewArticleHandler(articleService *service.ArticleService) *ArticleHandler {
 	}
 }
 
-// GetArticle handles GET /articles/{id} - supports both authenticated and unauthenticated requests
+// GetArticle handles GET /articles/{id} - requires authentication
 func (h *ArticleHandler) GetArticle(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	// User is guaranteed to be authenticated due to RequireAuth middleware
+	userID, ok := middleware.GetUserIDFromContext(r.Context())
+	if !ok {
+		http.Error(w, "User ID not found in context", http.StatusInternalServerError)
 		return
 	}
 
@@ -41,51 +48,43 @@ func (h *ArticleHandler) GetArticle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Check if user is authenticated (optional for article access)
-	userID, isAuthenticated := middleware.GetUserIDFromContext(r.Context())
-
 	// Get article by ID
 	article, err := h.articleService.GetByID(articleID)
 	if err != nil {
 		if strings.Contains(err.Error(), "not found") {
-			logAttrs := []any{"article_id", articleID, "error", err}
-			if isAuthenticated {
-				logAttrs = append(logAttrs, "user_id", userID)
-			}
-			slog.Warn("Article not found", logAttrs...)
+			slog.Warn("Article not found",
+				"article_id", articleID,
+				"user_id", userID,
+				"error", err)
 			http.Error(w, "Article not found", http.StatusNotFound)
 			return
 		}
 
-		logAttrs := []any{"article_id", articleID, "error", err}
-		if isAuthenticated {
-			logAttrs = append(logAttrs, "user_id", userID)
-		}
-		slog.Error("Failed to get article", logAttrs...)
+		slog.Error("Failed to get article",
+			"article_id", articleID,
+			"user_id", userID,
+			"error", err)
 		http.Error(w, "Failed to load article", http.StatusInternalServerError)
 		return
 	}
 
 	// Log successful access
-	logAttrs := []any{"article_id", articleID}
-	if isAuthenticated {
-		logAttrs = append(logAttrs, "user_id", userID)
-	}
-	slog.Info("Article accessed", logAttrs...)
+	slog.Info("Article accessed",
+		"article_id", articleID,
+		"user_id", userID)
 
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(article); err != nil {
-		logAttrs := []any{"article_id", articleID, "error", err}
-		if isAuthenticated {
-			logAttrs = append(logAttrs, "user_id", userID)
-		}
-		slog.Error("Failed to encode article response", logAttrs...)
+		slog.Error("Failed to encode article response",
+			"article_id", articleID,
+			"user_id", userID,
+			"error", err)
 		// Response already started, can't change status code
 		return
 	}
 }
 
 func (h *ArticleHandler) SetupRoutes(mux *http.ServeMux, authMiddleware *middleware.AuthMiddleware) {
-	// Use soft auth to return 401 for expired tokens while allowing anonymous access
-	mux.Handle("/articles/", authMiddleware.SoftAuth(http.HandlerFunc(h.GetArticle)))
+	// Require authentication for article access to match frontend behavior
+	mux.Handle("/articles/", authMiddleware.RequireAuth(http.HandlerFunc(h.GetArticle)))
 }

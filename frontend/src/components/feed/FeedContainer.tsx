@@ -1,117 +1,205 @@
-
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import { useFeed } from '@/hooks/useArticles';
+import { useFeed, useTopStoriesFeed } from '@/hooks/feedHooks';
 import { ArticleCard } from './ArticleCard';
 import { FeedSkeleton } from './FeedSkeleton';
+import { FeedTabs } from './FeedTabs';
+import { OnboardingModal } from '@/components/onboarding/OnboardingModal';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ChevronLeftIcon, ChevronRightIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
+import type { FeedTab } from '@/types/feed';
 
+const ARTICLES_PER_PAGE = 10;
+
+interface FeedError {
+  message: string;
+  status?: number;
+}
+
+function isPreferenceVectorError(error: unknown): boolean {
+  const feedError = error as FeedError;
+  return feedError?.status === 422 ||
+    feedError?.message?.toLowerCase().includes('preference');
+}
+
+function FeedLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="container mx-auto px-4 py-8">
+      {children}
+    </div>
+  );
+}
+
+// Get tab preference from localStorage with fallback
+const getStoredTab = (): FeedTab => {
+  if (typeof window === 'undefined') return 'for-you';
+  try {
+    return (localStorage.getItem('preferred-feed-tab') as FeedTab) || 'for-you';
+  } catch {
+    return 'for-you';
+  }
+};
+
+// Save tab preference to localStorage
+const saveTabPreference = (tab: FeedTab) => {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem('preferred-feed-tab', tab);
+  } catch {
+    // Silently fail if localStorage unavailable
+  }
+};
 
 export function FeedContainer() {
   const { isAuthenticated } = useAuth();
+  const [activeTab, setActiveTab] = useState<FeedTab>(getStoredTab);
   const [currentPage, setCurrentPage] = useState(1);
-  const articlesPerPage = 10;
-  
-  const offset = (currentPage - 1) * articlesPerPage;
-  
-  const { data: feedData, isLoading, error, refetch } = useFeed(
-    { limit: articlesPerPage, offset }
-  );
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
-  const displayData = feedData;
+  const offset = (currentPage - 1) * ARTICLES_PER_PAGE;
+
+  // Use the hooks directly with conditional enabling
+  const forYouQuery = useFeed({
+    limit: ARTICLES_PER_PAGE,
+    offset,
+    enabled: activeTab === 'for-you'
+  });
+
+  const topStoriesQuery = useTopStoriesFeed({
+    limit: ARTICLES_PER_PAGE,
+    offset,
+    enabled: activeTab === 'top-stories'
+  });
+
+  // Use the appropriate query based on active tab
+  const { data, isLoading, error, refetch } = activeTab === 'for-you' ? forYouQuery : topStoriesQuery;
+
+  const handleTabChange = (tab: FeedTab) => {
+    setActiveTab(tab);
+    saveTabPreference(tab);
+    setCurrentPage(1);
+  };
+
+  const handleOnboardingComplete = () => {
+    setShowOnboarding(false);
+    // The modal will invalidate queries, so the feed will automatically refresh
+  };
+
+  // Automatically show onboarding modal when preference vector is missing
+  useEffect(() => {
+    const isMissingPreferenceVector = activeTab === 'for-you' && error && isPreferenceVectorError(error);
+    if (isMissingPreferenceVector) {
+      setShowOnboarding(true);
+    }
+  }, [activeTab, error]);
 
   if (!isAuthenticated) {
     return null; // AuthProvider will handle showing login
   }
 
-  if (isLoading) {
-    return (
-      <div className="container mx-auto px-4 py-8">
-        <FeedSkeleton />
-      </div>
-    );
-  }
+  const isMissingPreferenceVector = activeTab === 'for-you' && error && isPreferenceVectorError(error);
 
-  if (error) {
-    return (
-      <div className="container mx-auto px-4 py-8">
-        <Alert variant="destructive">
-          <ExclamationTriangleIcon className="h-4 w-4" />
-          <AlertDescription>
-            Failed to load articles: {(error as Error).message}
-            <Button 
-              variant="outline" 
-              size="sm" 
-              onClick={() => refetch()}
-              className="ml-2"
-            >
-              Try Again
-            </Button>
-          </AlertDescription>
-        </Alert>
-      </div>
-    );
-  }
+  const renderContent = () => {
+    if (isLoading) {
+      return <FeedSkeleton />;
+    }
 
-  if (!displayData || !displayData.articles || !displayData.articles.length) {
-    return (
-      <div className="container mx-auto px-4 py-8">
+    if (isMissingPreferenceVector) {
+      return (
         <div className="text-center py-12">
-          <p className="text-muted-foreground">No articles found.</p>
-          <Button 
-            variant="outline" 
-            onClick={() => refetch()}
-            className="mt-4"
-          >
-            Refresh
-          </Button>
+          <Alert className="max-w-md mx-auto">
+            <ExclamationTriangleIcon className="h-4 w-4" />
+            <AlertDescription>
+              <p>Setting up your personalized feed...</p>
+            </AlertDescription>
+          </Alert>
         </div>
-      </div>
-    );
-  }
+      );
+    }
 
-  const totalPages = Math.ceil(displayData.total / articlesPerPage);
-  const showPagination = totalPages > 1;
+    if (error) {
+      return (
+        <div className="text-center py-12">
+          <Alert variant="destructive" className="max-w-md mx-auto">
+            <ExclamationTriangleIcon className="h-4 w-4" />
+            <AlertDescription className="flex items-center justify-between">
+              <span>Failed to load articles. Please try again.</span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => refetch()}
+                className="ml-4"
+              >
+                Retry
+              </Button>
+            </AlertDescription>
+          </Alert>
+        </div>
+      );
+    }
+
+    if (!data?.articles?.length) {
+      return (
+        <div className="text-center py-12">
+          <p className="text-muted-foreground">No articles available.</p>
+        </div>
+      );
+    }
+
+    return (
+      <>
+        <div className="grid gap-6 mb-8">
+          {data.articles.map((article) => (
+            <ArticleCard key={article.id} article={article} />
+          ))}
+        </div>
+
+        {/* Pagination */}
+        {data.total > ARTICLES_PER_PAGE && (
+          <div className="flex items-center justify-between">
+            <Button
+              variant="outline"
+              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+              disabled={currentPage === 1}
+              className="flex items-center gap-2"
+            >
+              <ChevronLeftIcon className="h-4 w-4" />
+              Previous
+            </Button>
+
+            <span className="text-sm text-muted-foreground">
+              Page {currentPage} of {Math.ceil(data.total / ARTICLES_PER_PAGE)}
+            </span>
+
+            <Button
+              variant="outline"
+              onClick={() => setCurrentPage(prev => prev + 1)}
+              disabled={currentPage >= Math.ceil(data.total / ARTICLES_PER_PAGE)}
+              className="flex items-center gap-2"
+            >
+              Next
+              <ChevronRightIcon className="h-4 w-4" />
+            </Button>
+          </div>
+        )}
+      </>
+    );
+  };
 
   return (
-    <div className="container mx-auto px-4 py-8">
-      <div className="space-y-6">
-        {displayData.articles.map((article) => (
-          <ArticleCard key={article.id} article={article} enableHoverEffects={true} />
-        ))}
-      </div>
+    <FeedLayout>
+      <FeedTabs
+        activeTab={activeTab}
+        onTabChange={handleTabChange}
+        className="mb-6"
+      />
+      {renderContent()}
 
-      {showPagination && (
-        <div className="flex items-center justify-center gap-4 mt-8">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-            disabled={currentPage === 1}
-            className="flex items-center gap-2"
-          >
-            <ChevronLeftIcon className="h-4 w-4" />
-            Previous
-          </Button>
-          
-          <span className="text-sm text-muted-foreground">
-            Page {currentPage} of {totalPages}
-          </span>
-          
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-            disabled={currentPage === totalPages}
-            className="flex items-center gap-2"
-          >
-            Next
-            <ChevronRightIcon className="h-4 w-4" />
-          </Button>
-        </div>
-      )}
-    </div>
+      <OnboardingModal
+        isOpen={showOnboarding}
+        onComplete={handleOnboardingComplete}
+      />
+    </FeedLayout>
   );
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/drldavis/chat-news/connection"
+	"github.com/drldavis/chat-news/errors"
 	"github.com/drldavis/chat-news/store"
 	"github.com/drldavis/chat-news/types"
 )
@@ -272,25 +273,47 @@ func (s *ArticleService) GetUserFeed(userID string, limit, offset int) (*types.F
 		return nil, fmt.Errorf("failed to get user: %w", err)
 	}
 
-	var articles []types.Article
-	var total int
-
-	if user != nil && len(user.PreferencesVector) > 0 {
-		// Convert float32 user vector to Vector for similarity search
-		userVector := make(types.Vector, len(user.PreferencesVector))
-		for i, v := range user.PreferencesVector {
-			userVector[i] = float64(v)
-		}
-
-		// Use personalized recommendations based on user vector
-		articles, total, err = s.articleStore.GetSimilarArticles(userVector, limit, offset)
-	} else {
-		// Fall back to recent articles for new users
-		articles, total, err = s.articleStore.GetRecentArticles(limit, offset)
+	// Check if user has preference vector (required for personalized feed)
+	if len(user.PreferencesVector) == 0 {
+		return nil, errors.NewPreferenceVectorRequiredError(userID)
 	}
+
+	// Convert float32 user vector to Vector for similarity search
+	userVector := make(types.Vector, len(user.PreferencesVector))
+	for i, v := range user.PreferencesVector {
+		userVector[i] = float64(v)
+	}
+
+	// Use personalized recommendations based on user vector
+	articles, total, err := s.articleStore.GetSimilarArticles(userVector, limit, offset)
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to get articles: %w", err)
+	}
+
+	hasMore := offset+len(articles) < total
+
+	return &types.FeedResponse{
+		Articles: articles,
+		Total:    total,
+		Offset:   offset,
+		Limit:    limit,
+		HasMore:  hasMore,
+	}, nil
+}
+
+// GetTopStoriesFeed returns articles ranked by HN score with time decay
+func (s *ArticleService) GetTopStoriesFeed(limit, offset int) (*types.FeedResponse, error) {
+	if limit <= 0 || limit > MaxFeedLimit {
+		limit = DefaultFeedLimit
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	articles, total, err := s.articleStore.GetTopStoriesWithTimeDecay(limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get top stories: %w", err)
 	}
 
 	hasMore := offset+len(articles) < total
@@ -342,3 +365,4 @@ func (s *ArticleService) GetByID(id string) (*types.Article, error) {
 func (s *ArticleService) CleanupOldArticles(olderThan time.Duration) (int, error) {
 	return s.articleStore.DeleteOldArticles(olderThan)
 }
+

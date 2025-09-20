@@ -25,7 +25,6 @@ export const queryClient = new QueryClient({
 export const queryKeys = {
   all: ['api'] as const,
   feed: () => [...queryKeys.all, 'feed'] as const,
-  feedWithParams: (params: Record<string, unknown>) => 
+  feedWithParams: (params: Record<string, unknown>) =>
     [...queryKeys.feed(), params] as const,
-  health: () => [...queryKeys.all, 'health'] as const,
 } as const;

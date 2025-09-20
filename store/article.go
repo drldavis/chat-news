@@ -3,12 +3,10 @@ package store
 import (
 	"database/sql"
 	"fmt"
-	"strconv"
-	"strings"
 	"time"
 
-	"github.com/jmoiron/sqlx"
 	"github.com/drldavis/chat-news/types"
+	"github.com/jmoiron/sqlx"
 )
 
 type ArticleStore struct {
@@ -19,14 +17,6 @@ func NewArticleStore(db *sqlx.DB) *ArticleStore {
 	return &ArticleStore{db: db}
 }
 
-// vectorToString converts a Vector to pgvector format
-func vectorToString(vector types.Vector) string {
-	strs := make([]string, len(vector))
-	for i, v := range vector {
-		strs[i] = strconv.FormatFloat(v, 'f', -1, 64)
-	}
-	return "[" + strings.Join(strs, ",") + "]"
-}
 
 // GetByID gets an article by its internal ID
 func (s *ArticleStore) GetByID(id string) (*types.Article, error) {
@@ -37,7 +27,7 @@ func (s *ArticleStore) GetByID(id string) (*types.Article, error) {
 		FROM articles 
 		WHERE id = $1
 	`
-	
+
 	err := s.db.Get(&article, query, id)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -45,7 +35,7 @@ func (s *ArticleStore) GetByID(id string) (*types.Article, error) {
 		}
 		return nil, fmt.Errorf("failed to get article by id %s: %w", id, err)
 	}
-	
+
 	return &article, nil
 }
 
@@ -58,7 +48,7 @@ func (s *ArticleStore) GetByExternalID(externalID string) (*types.Article, error
 		FROM articles 
 		WHERE external_id = $1
 	`
-	
+
 	err := s.db.Get(&article, query, externalID)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -66,7 +56,7 @@ func (s *ArticleStore) GetByExternalID(externalID string) (*types.Article, error
 		}
 		return nil, fmt.Errorf("failed to get article by external_id %s: %w", externalID, err)
 	}
-	
+
 	return &article, nil
 }
 
@@ -78,7 +68,7 @@ func (s *ArticleStore) Create(req types.CreateArticleRequest) (*types.Article, e
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
 		RETURNING id, created_at, updated_at
 	`
-	
+
 	var article types.Article
 	err := s.db.QueryRow(query,
 		req.ExternalID,
@@ -90,14 +80,14 @@ func (s *ArticleStore) Create(req types.CreateArticleRequest) (*types.Article, e
 		req.Score,
 		req.Author,
 		req.PublishedAt,
-		vectorToString(req.ContentVector),
-		vectorToString(req.AnalysisVector),
+		req.ContentVector.String(),
+		req.AnalysisVector.String(),
 	).Scan(&article.ID, &article.CreatedAt, &article.UpdatedAt)
-	
+
 	if err != nil {
 		return nil, fmt.Errorf("failed to create article: %w", err)
 	}
-	
+
 	// Copy the request data to the returned article
 	article.ExternalID = req.ExternalID
 	article.Title = req.Title
@@ -110,7 +100,7 @@ func (s *ArticleStore) Create(req types.CreateArticleRequest) (*types.Article, e
 	article.PublishedAt = req.PublishedAt
 	article.ContentVector = req.ContentVector
 	article.AnalysisVector = req.AnalysisVector
-	
+
 	return &article, nil
 }
 
@@ -125,7 +115,7 @@ func (s *ArticleStore) Update(id string, req types.CreateArticleRequest) (*types
 		RETURNING id, external_id, title, url, content, summary, analysis, score, author, 
 		          published_at, created_at, updated_at, content_vector, analysis_vector
 	`
-	
+
 	var article types.Article
 	err := s.db.Get(&article, query,
 		id,
@@ -137,14 +127,14 @@ func (s *ArticleStore) Update(id string, req types.CreateArticleRequest) (*types
 		req.Score,
 		req.Author,
 		req.PublishedAt,
-		vectorToString(req.ContentVector),
-		vectorToString(req.AnalysisVector),
+		req.ContentVector.String(),
+		req.AnalysisVector.String(),
 	)
-	
+
 	if err != nil {
 		return nil, fmt.Errorf("failed to update article %s: %w", id, err)
 	}
-	
+
 	return &article, nil
 }
 
@@ -156,23 +146,31 @@ func (s *ArticleStore) GetSimilarArticles(userVector types.Vector, limit, offset
 	if err := s.db.Get(&total, countQuery); err != nil {
 		return nil, 0, fmt.Errorf("failed to count articles: %w", err)
 	}
-	
-	// Get similar articles using vector similarity
+
+	// Get similar articles using composite ranking (similarity + quality + freshness)
 	query := `
-		SELECT id, external_id, title, url, content, summary, analysis, score, author, 
+		SELECT id, external_id, title, url, content, summary, analysis, score, author,
 		       published_at, created_at, updated_at, content_vector, analysis_vector,
-		       (content_vector <=> $1::vector) AS similarity
-		FROM articles 
-		ORDER BY similarity ASC, score DESC
+		       (
+		         -- Similarity components (invert distance: lower distance = higher score)
+		         (2.0 - (content_vector <=> $1::vector)) * 0.4 +
+		         (2.0 - (analysis_vector <=> $1::vector)) * 0.3 +
+		         -- Quality component (normalize by max score in dataset)
+		         (score / (SELECT MAX(score) FROM articles)::float) * 0.2 +
+		         -- Freshness component (time decay)
+		         EXP(-EXTRACT(EPOCH FROM (NOW() - published_at)) / 3600 / 48) * 0.1
+		       ) AS personalized_score
+		FROM articles
+		ORDER BY personalized_score DESC
 		LIMIT $2 OFFSET $3
 	`
-	
+
 	var articles []types.Article
-	err := s.db.Select(&articles, query, vectorToString(userVector), limit, offset)
+	err := s.db.Select(&articles, query, userVector.String(), limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to get similar articles: %w", err)
 	}
-	
+
 	return articles, total, nil
 }
 
@@ -184,7 +182,7 @@ func (s *ArticleStore) GetRecentArticles(limit, offset int) ([]types.Article, in
 	if err := s.db.Get(&total, countQuery); err != nil {
 		return nil, 0, fmt.Errorf("failed to count articles: %w", err)
 	}
-	
+
 	// Get recent articles
 	query := `
 		SELECT id, external_id, title, url, content, summary, analysis, score, author, 
@@ -193,13 +191,13 @@ func (s *ArticleStore) GetRecentArticles(limit, offset int) ([]types.Article, in
 		ORDER BY published_at DESC, score DESC
 		LIMIT $1 OFFSET $2
 	`
-	
+
 	var articles []types.Article
 	err := s.db.Select(&articles, query, limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to get recent articles: %w", err)
 	}
-	
+
 	return articles, total, nil
 }
 
@@ -207,19 +205,19 @@ func (s *ArticleStore) GetRecentArticles(limit, offset int) ([]types.Article, in
 func (s *ArticleStore) GetTopDailyArticles(limit, offset int) ([]types.Article, int, error) {
 	// 24 hours ago
 	dayAgo := time.Now().Add(-24 * time.Hour)
-	
+
 	// First get the total count of articles from last 24h
 	countQuery := `SELECT COUNT(*) FROM articles WHERE published_at >= $1`
 	var total int
 	if err := s.db.Get(&total, countQuery, dayAgo); err != nil {
 		return nil, 0, fmt.Errorf("failed to count daily articles: %w", err)
 	}
-	
+
 	// If no articles from last 24h, fall back to recent articles
 	if total == 0 {
 		return s.GetRecentArticles(limit, offset)
 	}
-	
+
 	// Get top articles from last 24h
 	query := `
 		SELECT id, external_id, title, url, content, summary, analysis, score, author, 
@@ -229,30 +227,65 @@ func (s *ArticleStore) GetTopDailyArticles(limit, offset int) ([]types.Article, 
 		ORDER BY score DESC, published_at DESC
 		LIMIT $2 OFFSET $3
 	`
-	
+
 	var articles []types.Article
 	err := s.db.Select(&articles, query, dayAgo, limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to get top daily articles: %w", err)
 	}
-	
+
+	return articles, total, nil
+}
+
+// GetTopStoriesWithTimeDecay gets articles ranked by HN score with time decay
+// Uses formula: score × e^(-age_in_hours / 24)
+func (s *ArticleStore) GetTopStoriesWithTimeDecay(limit, offset int) ([]types.Article, int, error) {
+	// First get the total count
+	countQuery := `SELECT COUNT(*) FROM articles`
+	var total int
+	if err := s.db.Get(&total, countQuery); err != nil {
+		return nil, 0, fmt.Errorf("failed to count articles: %w", err)
+	}
+
+	// Get articles with time decay ranking
+	// PostgreSQL: EXTRACT(EPOCH FROM (NOW() - published_at)) / 3600 gets age in hours
+	// EXP(-age_in_hours / 24) applies exponential decay with 24-hour half-life
+	query := `
+		SELECT id, external_id, title, url, content, summary, analysis, score, author,
+		       published_at, created_at, updated_at, content_vector, analysis_vector
+		FROM articles
+		ORDER BY (
+			score * EXP(
+				-EXTRACT(EPOCH FROM (NOW() - published_at)) / 3600 / 48
+			)
+		) DESC,
+		published_at DESC
+		LIMIT $1 OFFSET $2
+	`
+
+	var articles []types.Article
+	err := s.db.Select(&articles, query, limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to get top stories with time decay: %w", err)
+	}
+
 	return articles, total, nil
 }
 
 // DeleteOldArticles removes articles older than the specified duration
 func (s *ArticleStore) DeleteOldArticles(olderThan time.Duration) (int, error) {
 	cutoff := time.Now().Add(-olderThan)
-	
+
 	query := `DELETE FROM articles WHERE published_at < $1`
 	result, err := s.db.Exec(query, cutoff)
 	if err != nil {
 		return 0, fmt.Errorf("failed to delete old articles: %w", err)
 	}
-	
+
 	rowsAffected, err := result.RowsAffected()
 	if err != nil {
 		return 0, fmt.Errorf("failed to get rows affected: %w", err)
 	}
-	
+
 	return int(rowsAffected), nil
 }
