@@ -53,3 +53,7 @@ go.work
 Thumbs.db
 
 *.log
+
+# Generated data files
+scripts/seed_topics.sql
+scripts/topic_embeddings.json
