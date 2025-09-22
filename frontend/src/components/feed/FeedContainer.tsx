@@ -25,7 +25,7 @@ function isPreferenceVectorError(error: unknown): boolean {
 
 function FeedLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="container mx-auto px-4 py-8">
+    <div className="container mx-auto px-3 md:px-4 py-4 md:py-8">
       {children}
     </div>
   );
@@ -149,7 +149,7 @@ export function FeedContainer() {
 
     return (
       <>
-        <div className="grid gap-6 mb-8">
+        <div className="grid gap-4 md:gap-6 mb-8">
           {data.articles.map((article) => (
             <ArticleCard key={article.id} article={article} />
           ))}

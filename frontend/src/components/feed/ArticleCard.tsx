@@ -3,7 +3,7 @@ import { Article } from '@/types/api';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ArrowTopRightOnSquareIcon, ChatBubbleBottomCenterTextIcon, ShareIcon, ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/24/outline';
+import { ArrowTopRightOnSquareIcon, ChatBubbleBottomCenterTextIcon, ShareIcon } from '@heroicons/react/24/outline';
 import { formatDistanceToNow } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -38,7 +38,7 @@ export function ArticleCard({ article, showChatButton = true, showShareButton = 
       });
       return;
     }
-    
+
     navigate(`/chat?articleId=${article.id}`);
   };
 
@@ -64,122 +64,31 @@ export function ArticleCard({ article, showChatButton = true, showShareButton = 
     }
   };
 
-  if (compact) {
-    return (
-      <Card className="article-card">
-        <CardHeader className="pb-2">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex-1 min-w-0">
-              <h3 className="text-sm font-semibold leading-5 text-foreground hover:text-primary transition-colors line-clamp-2">
-                <a
-                  href={article.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block"
-                >
-                  {article.title}
-                </a>
-              </h3>
-              <div className="flex items-center gap-2 mt-1 text-muted-foreground">
-                <span>by {article.author}</span>
-                <span>•</span>
-                <span>{timeAgo}</span>
-                <Badge variant="secondary" className="text-xs">
-                  {article.score} points
-                </Badge>
-              </div>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setIsExpanded(!isExpanded)}
-                className="px-1"
-                aria-label={isExpanded ? "Collapse article details" : "Expand article details"}
-              >
-                {isExpanded ? (
-                  <ChevronUpIcon className="h-4 w-4" />
-                ) : (
-                  <ChevronDownIcon className="h-4 w-4" />
-                )}
-              </Button>
-              {showShareButton && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleShareClick}
-                  className="btn px-2"
-                >
-                  <ShareIcon className="h-3 w-3" />
-                </Button>
-              )}
-            </div>
-          </div>
-        </CardHeader>
-
-        {isExpanded && (
-          <CardContent className="pt-0 pb-2">
-            <p className="text-muted-foreground leading-relaxed mb-2">
-              {article.summary || 'No summary available.'}
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              asChild
-              className="w-full"
-            >
-              <a
-                href={article.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2"
-              >
-                <ArrowTopRightOnSquareIcon className="h-3 w-3" />
-                Read Full Article
-              </a>
-            </Button>
-          </CardContent>
-        )}
-      </Card>
-    );
-  }
-
   return (
-    <Card className={cn(
-      "article-card",
-      fullHeight && "h-full flex flex-col",
-      enableHoverEffects && [
-        "article-card-hover",
-        "transition-all duration-200 hover:shadow-md hover:-translate-y-1"
-      ]
-    )}>
+    <Card
+      className={cn(
+        "article-card cursor-pointer",
+        fullHeight && "h-full flex flex-col",
+        enableHoverEffects && [
+          "article-card-hover",
+          "transition-all duration-200 hover:shadow-md hover:-translate-y-1"
+        ]
+      )}
+      onClick={() => compact && setIsExpanded(!isExpanded)}
+    >
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0">
             <h3 className="text-lg font-semibold leading-6 text-foreground hover:text-primary transition-colors">
-              <a
-                href={article.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block"
-              >
-                {article.title}
-              </a>
+              {article.title}
             </h3>
-            <div className="flex items-center gap-3 mt-2 text-sm text-muted-foreground">
-              <span>by {article.author}</span>
-              <span>•</span>
-              <span>{timeAgo}</span>
-              <Badge variant="secondary" className="text-xs">
-                {article.score} points
-              </Badge>
-            </div>
           </div>
           <Button
             variant="outline"
             size="sm"
             asChild
             className="shrink-0"
+            onClick={(e) => e.stopPropagation()}
           >
             <a
               href={article.url}
@@ -191,9 +100,17 @@ export function ArticleCard({ article, showChatButton = true, showShareButton = 
             </a>
           </Button>
         </div>
+        <div className="flex items-center gap-2 mt-2 text-sm text-muted-foreground">
+          <span className="truncate">by {article.author}</span>
+          <span className="hidden sm:inline">•</span>
+          <span className="whitespace-nowrap">{timeAgo}</span>
+          <Badge variant="secondary" className="text-xs whitespace-nowrap">
+            {article.score} points
+          </Badge>
+        </div>
       </CardHeader>
 
-      <CardContent className={cn("pt-0", fullHeight && "flex flex-col flex-1")}>
+      {(!compact || isExpanded) && <CardContent className={cn("pt-0", fullHeight && "flex flex-col flex-1")}>
         <p className={cn("text-muted-foreground leading-relaxed", fullHeight ? "mb-auto" : "mb-4")}>
           {article.summary || 'No summary available.'}
         </p>
@@ -216,7 +133,10 @@ export function ArticleCard({ article, showChatButton = true, showShareButton = 
               <Button
                 variant="outline"
                 size="sm"
-                onClick={handleShareClick}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleShareClick();
+                }}
                 className="btn flex items-center gap-2"
               >
                 <ShareIcon className="h-4 w-4" />
@@ -225,7 +145,7 @@ export function ArticleCard({ article, showChatButton = true, showShareButton = 
             )}
           </div>
         )}
-      </CardContent>
+      </CardContent>}
     </Card>
   );
 }
