@@ -131,7 +131,7 @@ html.dark.theme-cyberpunk {
   }
 
   body {
-    @apply bg-background text-foreground text-sm lg:text-[16px];
+    @apply bg-background text-foreground text-[16px];
     transition: background-color 0.3s ease, color 0.3s ease;
   }
 

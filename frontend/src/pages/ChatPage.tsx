@@ -8,10 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
-import { 
-  ArrowLeftIcon, 
+import {
+  ArrowLeftIcon,
   ExclamationTriangleIcon,
-  ArrowPathIcon 
+  ArrowPathIcon
 } from '@heroicons/react/24/outline';
 
 interface ChatPageState {
@@ -33,11 +33,11 @@ export default function ChatPage() {
   const articleId = searchParams.get('articleId');
 
   useEffect(() => {
-    console.log('Chat page useEffect triggered:', { 
-      articleId, 
-      authLoading, 
-      isAuthenticated, 
-      user: user?.uid 
+    console.log('Chat page useEffect triggered:', {
+      articleId,
+      authLoading,
+      isAuthenticated,
+      user: user?.uid
     });
 
     async function fetchArticle() {
@@ -53,7 +53,7 @@ export default function ChatPage() {
 
       try {
         setPageState(prev => ({ ...prev, loading: true, error: null }));
-        
+
         // Fetch article directly by ID using the new endpoint
         const article = await apiClient.getArticle(articleId);
 
@@ -64,12 +64,12 @@ export default function ChatPage() {
         });
       } catch (error) {
         console.error('Failed to fetch article:', error);
-        
+
         // Handle specific 404 errors vs general API errors
         const errorMessage = error instanceof Error && error.message.includes('404')
           ? 'Article not found'
           : 'Failed to load article. Please try again.';
-          
+
         setPageState({
           article: null,
           loading: false,
@@ -103,12 +103,8 @@ export default function ChatPage() {
   // Show loading while auth is initializing
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-background">
-        <div className="container mx-auto px-4 py-8 max-w-4xl">
-          <div className="flex items-center justify-center h-64">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-          </div>
-        </div>
+      <div className="h-screen bg-background flex items-center justify-center overflow-hidden">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
       </div>
     );
   }
@@ -116,13 +112,15 @@ export default function ChatPage() {
   // Show loading while article is fetching
   if (pageState.loading) {
     return (
-      <div className="min-h-screen bg-background">
-        <div className="container mx-auto px-4 py-8 max-w-4xl">
-          <div className="flex items-center gap-4 mb-6">
+      <div className="h-screen bg-background flex flex-col overflow-hidden">
+        <div className="container mx-auto px-4 py-4 flex-shrink-0">
+          <div className="flex items-center gap-4 mb-4">
             <Skeleton className="h-10 w-10" />
             <Skeleton className="h-6 w-32" />
           </div>
-          
+        </div>
+
+        <div className="flex-1 container mx-auto px-4 pb-4 min-h-0 space-y-4">
           <Card className="mb-4">
             <CardHeader>
               <Skeleton className="h-6 w-3/4 mb-2" />
@@ -134,7 +132,7 @@ export default function ChatPage() {
             </CardContent>
           </Card>
 
-          <Card className="h-96">
+          <Card className="flex-1">
             <CardHeader>
               <Skeleton className="h-5 w-48" />
             </CardHeader>
@@ -152,9 +150,9 @@ export default function ChatPage() {
   // Show error state
   if (pageState.error) {
     return (
-      <div className="min-h-screen bg-background">
-        <div className="container mx-auto px-4 py-8 max-w-4xl">
-          <div className="flex items-center gap-4 mb-6">
+      <div className="h-screen bg-background flex flex-col overflow-hidden">
+        <div className="container mx-auto px-4 py-3 md:py-4 flex-shrink-0">
+          <div className="flex items-center gap-4 md:mb-4">
             <Button
               variant="outline"
               size="sm"
@@ -165,8 +163,10 @@ export default function ChatPage() {
               Back to Feed
             </Button>
           </div>
+        </div>
 
-          <Alert variant="destructive">
+        <div className="flex-1 container mx-auto px-4 pb-4 min-h-0 flex items-center justify-center">
+          <Alert variant="destructive" className="max-w-md">
             <ExclamationTriangleIcon className="h-4 w-4" />
             <AlertDescription className="flex items-center justify-between">
               <span>{pageState.error}</span>
@@ -189,10 +189,10 @@ export default function ChatPage() {
   // Render chat interface
   if (pageState.article) {
     return (
-      <div className="min-h-screen bg-background">
-        <div className="container mx-auto px-4 py-8">
+      <div className="h-screen bg-background flex flex-col overflow-hidden">
+        <div className="container mx-auto px-4 py-3 md:py-4 flex-shrink-0">
           {/* Navigation Header */}
-          <div className="flex items-center gap-4 mb-6">
+          <div className="flex items-center gap-4 md:mb-4">
             <Button
               variant="outline"
               size="sm"
@@ -203,15 +203,15 @@ export default function ChatPage() {
               Back to Feed
             </Button>
           </div>
+        </div>
 
-          {/* Chat Interface */}
-          <div className="h-[calc(100vh-8rem)]">
-            <ChatInterface
-              article={pageState.article}
-              userId={user?.uid}
-              className="h-full"
-            />
-          </div>
+        {/* Chat Interface - takes remaining height */}
+        <div className="flex-1 container mx-auto px-4 pb-4 min-h-0">
+          <ChatInterface
+            article={pageState.article}
+            userId={user?.uid}
+            className="h-full"
+          />
         </div>
       </div>
     );
