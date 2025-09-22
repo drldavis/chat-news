@@ -25,7 +25,7 @@ function isPreferenceVectorError(error: unknown): boolean {
 
 function FeedLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="container mx-auto px-3 md:px-4 py-4 md:py-8">
+    <div className="container mx-auto px-3 pb-4 md:px-4 md:py-8">
       {children}
     </div>
   );
