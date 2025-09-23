@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { CheckIcon } from '@heroicons/react/24/outline';
-import type { Topic } from '@/types/api';
 
 interface OnboardingModalProps {
   isOpen: boolean;
