@@ -1,6 +1,7 @@
 
 import React, { useState } from 'react';
-import { useTheme, themes, type ThemeName } from '@/contexts/ThemeContext';
+import { useTheme } from '@/hooks/useTheme';
+import { themes, type ThemeName } from '@/contexts/theme-constants';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Palette, Check } from 'lucide-react';

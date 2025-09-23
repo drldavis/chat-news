@@ -1,7 +1,7 @@
 "use client"
 
 import { Toaster as Sonner, ToasterProps } from "sonner"
-import { useTheme } from "@/contexts/ThemeContext"
+import { useTheme } from "@/hooks/useTheme"
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { currentTheme } = useTheme()
