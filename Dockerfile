@@ -1,22 +1,27 @@
-# Stage 1: Modules caching
-FROM golang:1.24 AS modules
-COPY go.mod go.sum /modules/
-WORKDIR /modules
-RUN go mod download
-
-# Stage 2: Build
+# Build stage with cache mounts
 FROM golang:1.24 AS builder
-COPY --from=modules /go/pkg /go/pkg
-COPY . /app
 WORKDIR /app
 
+# Copy go mod files first for better layer caching
+COPY go.mod go.sum ./
+
+# Download modules using cache mount
+RUN --mount=type=cache,target=/go/pkg/mod \
+    go mod download
+
+# Copy source code
+COPY . .
+
 # Install playwright CLI with matching version from go.mod
-RUN PWGO_VER=$(grep -oE "playwright-go v[0-9.]+\.[0-9]+" /app/go.mod | sed 's/playwright-go //g') \
+RUN --mount=type=cache,target=/go/pkg/mod \
+    PWGO_VER=$(grep -oE "playwright-go v[0-9.]+\.[0-9]+" /app/go.mod | sed 's/playwright-go //g') \
     && echo "Installing Playwright CLI version: $PWGO_VER" \
     && go install github.com/playwright-community/playwright-go/cmd/playwright@${PWGO_VER}
 
-# Build the application
-RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o main .
+# Build the application using cache mounts
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o main .
 
 # Stage 3: Final
 FROM ubuntu:noble
