@@ -148,8 +148,8 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: |
-            ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.SERVICE }}/${{ env.SERVICE }}:${{ github.sha }}
-            ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.SERVICE }}/${{ env.SERVICE }}:latest
+            ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.SERVICE }}/chatnews:${{ github.sha }}
+            ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.SERVICE }}/chatnews:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
@@ -166,13 +166,31 @@ jobs:
         env:
           DATABASE_URL_PROD: ${{ secrets.DATABASE_URL_PROD }}
 
+      - name: Set up Python for topics sync
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: 'scripts/topics/requirements.txt'
+
+      - name: Install topics sync dependencies
+        run: |
+          pip install -r scripts/topics/requirements.txt
+
+      - name: Sync topics to database
+        run: |
+          cd scripts/topics
+          python sync-topics-db.py --database-url "${{ secrets.DATABASE_URL_PROD }}"
+        env:
+          DATABASE_URL_PROD: ${{ secrets.DATABASE_URL_PROD }}
+
       - name: Deploy to Cloud Run
         id: deploy
         uses: google-github-actions/deploy-cloudrun@v2
         with:
           service: ${{ env.SERVICE }}
           region: ${{ env.REGION }}
-          image: ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.SERVICE }}/${{ env.SERVICE }}:latest
+          image: ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.SERVICE }}/chatnews:latest
 
       - name: Show Output
         run: echo ${{ steps.deploy.outputs.url }}
