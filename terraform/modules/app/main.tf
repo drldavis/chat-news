@@ -18,8 +18,8 @@ terraform {
 
 # Enable required APIs for the project
 resource "google_project_service" "firebase_auth" {
-  project = var.project_id
-  service = "identitytoolkit.googleapis.com" # Firebase Authentication
+  project            = var.project_id
+  service            = "identitytoolkit.googleapis.com" # Firebase Authentication
   disable_on_destroy = false
 }
 
@@ -43,6 +43,37 @@ resource "google_project_service" "secret_manager" {
   service = "secretmanager.googleapis.com" # Secret Manager
 }
 
+resource "google_project_service" "storage" {
+  service = "storage.googleapis.com" # Cloud Storage
+}
+
+# Topics storage bucket (shared across all environments)
+resource "google_storage_bucket" "topics" {
+  name     = "chatnews-topics"
+  location = "US"
+  project  = var.project_id
+
+  # Enable versioning for topics.json
+  versioning {
+    enabled = true
+  }
+
+  # Lifecycle policy to clean up old versions
+  lifecycle_rule {
+    condition {
+      num_newer_versions = 5
+    }
+    action {
+      type = "Delete"
+    }
+  }
+
+  # Prevent accidental deletion
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
 # Firebase project configuration
 resource "google_firebase_project" "default" {
   provider = google-beta
@@ -51,29 +82,29 @@ resource "google_firebase_project" "default" {
 
 # Firebase Authentication configuration
 resource "google_identity_platform_config" "auth" {
-  project  = var.project_id
-  
+  project = var.project_id
+
   # Enable sign-in methods
   sign_in {
     allow_duplicate_emails = false
-    
+
     # Enable email/password authentication
     email {
       enabled           = true
       password_required = true
     }
-    
+
     # Enable phone number authentication
     phone_number {
       enabled = true
     }
-    
+
     # Enable anonymous authentication (optional, for guest users)
     anonymous {
       enabled = true
     }
   }
-  
+
   depends_on = [
     google_firebase_project.default,
     google_project_service.firebase_auth
@@ -82,47 +113,47 @@ resource "google_identity_platform_config" "auth" {
 
 # Configure OAuth providers if credentials are provided
 resource "google_identity_platform_oauth_idp_config" "google_oauth" {
-  project       = var.project_id
-  name          = "google.com"
-  display_name  = "Google"
-  enabled       = var.google_client_id != ""
-  issuer        = "https://accounts.google.com"
-  
+  project      = var.project_id
+  name         = "google.com"
+  display_name = "Google"
+  enabled      = var.google_client_id != ""
+  issuer       = "https://accounts.google.com"
+
   client_id     = var.google_client_id
   client_secret = var.google_client_secret
-  
+
   depends_on = [google_identity_platform_config.auth]
-  
+
   count = var.google_client_id != "" ? 1 : 0
 }
 
 resource "google_identity_platform_oauth_idp_config" "apple_oauth" {
-  project       = var.project_id
-  name          = "apple.com"
-  display_name  = "Apple"
-  enabled       = var.apple_client_id != ""
-  issuer        = "https://appleid.apple.com"
-  
+  project      = var.project_id
+  name         = "apple.com"
+  display_name = "Apple"
+  enabled      = var.apple_client_id != ""
+  issuer       = "https://appleid.apple.com"
+
   client_id     = var.apple_client_id
   client_secret = var.apple_client_secret
-  
+
   depends_on = [google_identity_platform_config.auth]
-  
+
   count = var.apple_client_id != "" ? 1 : 0
 }
 
 resource "google_identity_platform_oauth_idp_config" "github_oauth" {
-  project       = var.project_id
-  name          = "github.com"
-  display_name  = "GitHub"
-  enabled       = var.github_client_id != ""
-  issuer        = "https://github.com"
-  
+  project      = var.project_id
+  name         = "github.com"
+  display_name = "GitHub"
+  enabled      = var.github_client_id != ""
+  issuer       = "https://github.com"
+
   client_id     = var.github_client_id
   client_secret = var.github_client_secret
-  
+
   depends_on = [google_identity_platform_config.auth]
-  
+
   count = var.github_client_id != "" ? 1 : 0
 }
 
@@ -137,14 +168,14 @@ resource "google_sql_database_instance" "main" {
   name             = "chatnews-${var.environment}"
   database_version = "POSTGRES_15"
   region           = var.region
-  
+
   settings {
     tier = var.environment == "prod" ? "db-f1-micro" : "db-f1-micro"
-    
-    disk_type    = "PD_SSD"
-    disk_size    = var.environment == "prod" ? 20 : 10
+
+    disk_type       = "PD_SSD"
+    disk_size       = var.environment == "prod" ? 20 : 10
     disk_autoresize = true
-    
+
     backup_configuration {
       enabled                        = true
       start_time                     = "02:00"
@@ -153,7 +184,7 @@ resource "google_sql_database_instance" "main" {
         retained_backups = var.environment == "prod" ? 7 : 3
       }
     }
-    
+
     ip_configuration {
       ipv4_enabled = true
       authorized_networks {
@@ -162,7 +193,7 @@ resource "google_sql_database_instance" "main" {
       }
     }
   }
-  
+
   deletion_protection = var.environment == "prod"
 }
 
@@ -184,7 +215,7 @@ resource "google_firebase_web_app" "default" {
   provider     = google-beta
   project      = var.project_id
   display_name = "ChatNews ${title(var.environment)}"
-  
+
   depends_on = [google_firebase_project.default]
 }
 
@@ -211,7 +242,7 @@ resource "google_artifact_registry_repository" "main" {
   repository_id = "chatnews-${var.environment}"
   description   = "Docker repository for ChatNews ${var.environment} environment"
   format        = "DOCKER"
-  
+
   depends_on = [google_project_service.artifact_registry]
 }
 
@@ -224,30 +255,30 @@ resource "google_cloud_run_service" "main" {
     spec {
       containers {
         image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.main.repository_id}/chatnews:latest"
-        
+
         ports {
           container_port = 8080
         }
-        
+
         env {
           name  = "GCP_PROJECT_ID"
           value = var.project_id
         }
-        
+
         resources {
           limits = {
-            cpu    = "2000m"     # Increase CPU for Playwright rendering
-            memory = "2Gi"       # Increase memory for Chromium browser
+            cpu    = "2000m" # Increase CPU for Playwright rendering
+            memory = "2Gi"   # Increase memory for Chromium browser
           }
         }
       }
-      
+
       service_account_name = google_service_account.cloud_run.email
     }
-    
+
     metadata {
       annotations = {
-        "autoscaling.knative.dev/maxScale" = "10"
+        "autoscaling.knative.dev/maxScale"      = "10"
         "run.googleapis.com/cloudsql-instances" = google_sql_database_instance.main.connection_name
       }
     }
@@ -257,7 +288,7 @@ resource "google_cloud_run_service" "main" {
     percent         = 100
     latest_revision = true
   }
-  
+
   depends_on = [google_project_service.cloud_run]
 }
 
@@ -312,7 +343,7 @@ resource "google_cloud_run_domain_mapping" "main" {
 # DNS record for custom domain (only for subdomains of mychatnews.com)
 resource "google_dns_record_set" "domain_mapping" {
   count = var.domain_name != "" && can(regex("^[^.]+\\.mychatnews\\.com$", var.domain_name)) ? 1 : 0
-  
+
   name         = "${var.domain_name}."
   managed_zone = "mychatnews-com"
   type         = "CNAME"
@@ -334,7 +365,7 @@ resource "google_project_service" "sts" {
 # Workload Identity Federation for GitHub Actions
 resource "google_iam_workload_identity_pool" "github_actions" {
   count = var.github_repository != "" ? 1 : 0
-  
+
   workload_identity_pool_id = "github-actions-pool"
   display_name              = "GitHub Actions Pool"
   description               = "Pool for GitHub Actions authentication"
@@ -342,21 +373,21 @@ resource "google_iam_workload_identity_pool" "github_actions" {
 
 resource "google_iam_workload_identity_pool_provider" "github_actions" {
   count = var.github_repository != "" ? 1 : 0
-  
+
   workload_identity_pool_id          = google_iam_workload_identity_pool.github_actions[0].workload_identity_pool_id
   workload_identity_pool_provider_id = "github-actions-provider"
   display_name                       = "GitHub Actions Provider"
   description                        = "Provider for GitHub Actions OIDC tokens"
-  
+
   attribute_mapping = {
     "google.subject"             = "assertion.sub"
     "attribute.actor"            = "assertion.actor"
     "attribute.repository"       = "assertion.repository"
     "attribute.repository_owner" = "assertion.repository_owner"
   }
-  
+
   attribute_condition = "assertion.repository == '${var.github_repository}'"
-  
+
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
   }
@@ -365,7 +396,7 @@ resource "google_iam_workload_identity_pool_provider" "github_actions" {
 # Service Account for GitHub Actions
 resource "google_service_account" "github_actions" {
   count = var.github_repository != "" ? 1 : 0
-  
+
   account_id   = "github-actions-sa"
   display_name = "GitHub Actions Service Account"
   description  = "Service account for GitHub Actions deployment"
@@ -374,7 +405,7 @@ resource "google_service_account" "github_actions" {
 # Grant necessary permissions to GitHub Actions Service Account
 resource "google_project_iam_member" "github_actions_run_admin" {
   count = var.github_repository != "" ? 1 : 0
-  
+
   project = var.project_id
   role    = "roles/run.admin"
   member  = "serviceAccount:${google_service_account.github_actions[0].email}"
@@ -382,7 +413,7 @@ resource "google_project_iam_member" "github_actions_run_admin" {
 
 resource "google_project_iam_member" "github_actions_artifact_registry_writer" {
   count = var.github_repository != "" ? 1 : 0
-  
+
   project = var.project_id
   role    = "roles/artifactregistry.writer"
   member  = "serviceAccount:${google_service_account.github_actions[0].email}"
@@ -390,7 +421,7 @@ resource "google_project_iam_member" "github_actions_artifact_registry_writer" {
 
 resource "google_project_iam_member" "github_actions_service_account_user" {
   count = var.github_repository != "" ? 1 : 0
-  
+
   project = var.project_id
   role    = "roles/iam.serviceAccountUser"
   member  = "serviceAccount:${google_service_account.github_actions[0].email}"
@@ -398,7 +429,7 @@ resource "google_project_iam_member" "github_actions_service_account_user" {
 
 resource "google_project_iam_member" "github_actions_storage_admin" {
   count = var.github_repository != "" ? 1 : 0
-  
+
   project = var.project_id
   role    = "roles/storage.admin"
   member  = "serviceAccount:${google_service_account.github_actions[0].email}"
@@ -410,18 +441,18 @@ resource "google_project_iam_member" "github_actions_storage_admin" {
 # Bind GitHub repository to Service Account for Workload Identity
 resource "google_service_account_iam_member" "github_actions_workload_identity_user" {
   count = var.github_repository != "" ? 1 : 0
-  
+
   service_account_id = google_service_account.github_actions[0].name
   role               = "roles/iam.workloadIdentityUser"
   member             = "principalSet://iam.googleapis.com/projects/${data.google_project.project.number}/locations/global/workloadIdentityPools/github-actions-pool/attribute.repository/${var.github_repository}"
-  
+
   depends_on = [google_iam_workload_identity_pool.github_actions]
 }
 
 # Allow GitHub Actions service account to impersonate itself for token creation
 resource "google_service_account_iam_member" "github_actions_token_creator" {
   count = var.github_repository != "" ? 1 : 0
-  
+
   service_account_id = google_service_account.github_actions[0].name
   role               = "roles/iam.serviceAccountTokenCreator"
   member             = "serviceAccount:${google_service_account.github_actions[0].email}"
@@ -458,24 +489,24 @@ resource "google_cloud_scheduler_job" "article_ingestion" {
   schedule         = var.ingestion_schedule
   time_zone        = "UTC"
   region           = var.region
-  attempt_deadline = "300s"       # 5 minute timeout
-  
+  attempt_deadline = "300s" # 5 minute timeout
+
   retry_config {
     retry_count          = 3
-    max_retry_duration   = "600s"  # 10 minutes max retry duration
-    min_backoff_duration = "60s"   # 1 minute min backoff
-    max_backoff_duration = "300s"  # 5 minutes max backoff
+    max_retry_duration   = "600s" # 10 minutes max retry duration
+    min_backoff_duration = "60s"  # 1 minute min backoff
+    max_backoff_duration = "300s" # 5 minutes max backoff
   }
 
   http_target {
     http_method = "POST"
     uri         = "${google_cloud_run_service.main.status[0].url}/api/ingest?limit=200"
-    
+
     oidc_token {
       service_account_email = google_service_account.scheduler.email
-      audience             = google_cloud_run_service.main.status[0].url
+      audience              = google_cloud_run_service.main.status[0].url
     }
-    
+
     headers = {
       "Content-Type" = "application/json"
     }

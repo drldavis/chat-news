@@ -1,0 +1,37 @@
+# HackerNews-specific topics for personalized feeds
+# These topics are based on what actually gets upvoted on HackerNews
+# and are used to generate embeddings for user preference matching
+
+topics:
+  - name: "Artificial Intelligence & Machine Learning"
+    description: "AI research, LLMs, neural networks, machine learning frameworks, AGI discussions, AI safety, and breakthrough AI applications"
+
+  - name: "Programming Languages & Tools"
+    description: "New programming languages, language design, compilers, development tools, IDEs, and programming paradigms"
+
+  - name: "Startups & Entrepreneurship"
+    description: "Startup launches, funding rounds, business models, YC companies, entrepreneur stories, and startup advice"
+
+  - name: "Open Source Projects"
+    description: "Open source software releases, GitHub projects, developer tools, libraries, frameworks, and community-driven development"
+
+  - name: "Web Development & Frontend"
+    description: "JavaScript frameworks, web technologies, browser developments, CSS innovations, and modern web development practices"
+
+  - name: "Systems & Infrastructure"
+    description: "System design, distributed systems, databases, cloud computing, DevOps, containers, and infrastructure scaling"
+
+  - name: "Security & Privacy"
+    description: "Cybersecurity research, privacy tools, encryption, security vulnerabilities, hacking incidents, and digital rights"
+
+  - name: "Science & Research"
+    description: "Scientific discoveries, research papers, breakthrough studies, space exploration, and academic publications"
+
+  - name: "Career & Work Culture"
+    description: "Software engineering careers, remote work, tech industry culture, hiring practices, and workplace discussions"
+
+  - name: "Show HN & Product Launches"
+    description: "Show HN submissions, product launches, side projects, creative tools, and community-built applications"
+
+  - name: "Testing & Quality Assurance"
+    description: "Software testing methodologies, QA tools, automated testing, test-driven development, and quality assurance practices"

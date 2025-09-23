@@ -83,10 +83,13 @@ export function FeedContainer() {
 
   const handleOnboardingComplete = () => {
     setShowOnboarding(false);
-    // The modal will invalidate queries, so the feed will automatically refresh
   };
 
-  // Automatically show onboarding modal when preference vector is missing
+  const handleOnboardingClose = () => {
+    setShowOnboarding(false);
+  };
+
+  // Automatically show onboarding modal when preference vector is missing (but not if dismissed)
   useEffect(() => {
     const isMissingPreferenceVector = activeTab === 'for-you' && error && isPreferenceVectorError(error);
     if (isMissingPreferenceVector) {
@@ -110,8 +113,15 @@ export function FeedContainer() {
         <div className="text-center py-12">
           <Alert className="max-w-md mx-auto">
             <ExclamationTriangleIcon className="h-4 w-4" />
-            <AlertDescription>
-              <p>Setting up your personalized feed...</p>
+            <AlertDescription className="space-y-3">
+              <p>Finish setting up your personalized feed</p>
+              <Button
+                onClick={() => setShowOnboarding(true)}
+                size="sm"
+                className="mt-2"
+              >
+                Set Up Preferences
+              </Button>
             </AlertDescription>
           </Alert>
         </div>
@@ -199,6 +209,7 @@ export function FeedContainer() {
       <OnboardingModal
         isOpen={showOnboarding}
         onComplete={handleOnboardingComplete}
+        onClose={handleOnboardingClose}
       />
     </FeedLayout>
   );

@@ -9,9 +9,10 @@ import { CheckIcon } from '@heroicons/react/24/outline';
 interface OnboardingModalProps {
   isOpen: boolean;
   onComplete: () => void;
+  onClose: () => void;
 }
 
-export function OnboardingModal({ isOpen, onComplete }: OnboardingModalProps) {
+export function OnboardingModal({ isOpen, onComplete, onClose }: OnboardingModalProps) {
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const queryClient = useQueryClient();
 
@@ -54,7 +55,7 @@ export function OnboardingModal({ isOpen, onComplete }: OnboardingModalProps) {
   const isTopicSelected = (topicId: string) => selectedTopics.includes(topicId);
 
   return (
-    <Dialog open={isOpen} onOpenChange={() => {}}>
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Personalize Your News Feed</DialogTitle>

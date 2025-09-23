@@ -17,7 +17,7 @@ server.log
 .env.production.local
 
 # Temporary .env.local file (generated during CI/CD, not committed)
-frontend-nextjs/.env.local
+frontend/.env.local
 
 # Node.js
 node_modules/
@@ -31,12 +31,26 @@ out/
 
 # Vite
 frontend/.vite/
+frontend/dist/
+
+# Build outputs
+*.log
+docker-build.log
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg
+*.egg-info/
+.venv/
+.pytest_cache/
+.coverage
 
 # Go
 *.exe
 *.exe~
 *.dll
-*.so
 *.dylib
 *.test
 *.out
@@ -52,8 +66,8 @@ go.work
 .DS_Store
 Thumbs.db
 
-*.log
-
 # Generated data files
 scripts/seed_topics.sql
 scripts/topic_embeddings.json
+
+*op.env
