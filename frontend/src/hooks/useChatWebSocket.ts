@@ -150,7 +150,7 @@ export function useChatWebSocket({
       type: 'question',
       message
     }));
-  }, [userId, articleId, messages]);
+  }, [userId, articleId]);
 
   return {
     messages,
