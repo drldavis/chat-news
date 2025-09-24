@@ -46,12 +46,12 @@ func NewChatHandler(chatService *service.ChatService, userService *service.UserS
 
 // ChatMessage represents all WebSocket messages (bidirectional)
 type ChatMessage struct {
-	Type               string               `json:"type"`
-	UserID             string               `json:"user_id,omitempty"`
-	MessageID          string               `json:"message_id,omitempty"`
-	Message            string               `json:"message,omitempty"`
-	Token              string               `json:"token,omitempty"`              // Auth token for authentication
-	History            []ChatHistoryMessage `json:"history,omitempty"`            // For structured history responses
+	Type      string               `json:"type"`
+	UserID    string               `json:"user_id,omitempty"`
+	MessageID string               `json:"message_id,omitempty"`
+	Message   string               `json:"message,omitempty"`
+	Token     string               `json:"token,omitempty"`   // Auth token for authentication
+	History   []ChatHistoryMessage `json:"history,omitempty"` // For structured history responses
 }
 
 // ChatHistoryMessage represents a single message in chat history
@@ -90,9 +90,6 @@ func (h *ChatHandler) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 
-	slog.Info("WebSocket connection established, awaiting authentication",
-		"article_id", articleID)
-
 	// Handle authentication and subsequent messages
 	h.handleAuthentication(conn, articleID)
 }
@@ -101,7 +98,7 @@ func (h *ChatHandler) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 func (h *ChatHandler) handleAuthentication(conn *websocket.Conn, articleID string) {
 	// Set timeout for authentication (30 seconds)
 	conn.SetReadDeadline(time.Now().Add(30 * time.Second))
-	
+
 	var authMsg ChatMessage
 	err := conn.ReadJSON(&authMsg)
 	if err != nil {
@@ -157,12 +154,6 @@ func (h *ChatHandler) handleAuthentication(conn *websocket.Conn, articleID strin
 		return
 	}
 
-	slog.Info("WebSocket user authenticated successfully",
-		"user_id", user.ID,
-		"firebase_user_id", decodedToken.UID,
-		"email", email,
-		"article_id", articleID)
-
 	// Send authentication confirmation
 	authResponse := ChatMessage{
 		Type:    "auth_success",
@@ -198,9 +189,10 @@ func (h *ChatHandler) handleAuthentication(conn *websocket.Conn, articleID strin
 
 // handleMessages processes incoming WebSocket messages
 func (h *ChatHandler) handleMessages(conn *websocket.Conn, userID, articleID string) {
-	// Track last activity for idle connection cleanup using atomic operations
+	// Track connection start time and activity for debugging disconnections
+	connectionStart := time.Now()
 	var lastActivityNanos int64
-	atomic.StoreInt64(&lastActivityNanos, time.Now().UnixNano())
+	atomic.StoreInt64(&lastActivityNanos, connectionStart.UnixNano())
 
 	// Start inactivity cleanup goroutine
 	done := make(chan struct{})
@@ -231,12 +223,19 @@ func (h *ChatHandler) handleMessages(conn *websocket.Conn, userID, articleID str
 		var msg ChatMessage
 		err := conn.ReadJSON(&msg)
 		if err != nil {
-			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
-				slog.Error("WebSocket read error",
-					"user_id", userID,
-					"article_id", articleID,
-					"error", err)
-				break // Connection is broken, exit loop
+			// Check if this is any type of WebSocket close error (normal or abnormal)
+			if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) ||
+				websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
+				// Only log abnormal closures (1006 errors)
+				if websocket.IsCloseError(err, websocket.CloseAbnormalClosure) {
+					connectionDuration := time.Since(connectionStart)
+					slog.Warn("WebSocket abnormal closure detected",
+						"user_id", userID,
+						"article_id", articleID,
+						"connection_duration", connectionDuration,
+						"error", err)
+				}
+				break // Connection is closed, exit loop
 			} else {
 				// Handle other types of errors (JSON parsing, protocol errors, etc.)
 				slog.Warn("WebSocket message parsing error",
@@ -244,7 +243,9 @@ func (h *ChatHandler) handleMessages(conn *websocket.Conn, userID, articleID str
 					"article_id", articleID,
 					"error", err)
 				// Send error response but continue listening for more messages
-				h.sendError(conn, "PARSE_ERROR", "Invalid message format")
+				if sendErr := h.sendError(conn, "PARSE_ERROR", "Invalid message format"); sendErr != nil {
+					break
+				}
 				continue
 			}
 		}
@@ -255,14 +256,11 @@ func (h *ChatHandler) handleMessages(conn *websocket.Conn, userID, articleID str
 				"user_id", userID,
 				"article_id", articleID,
 				"error", err)
-			h.sendError(conn, "INVALID_MESSAGE", err.Error())
+			if sendErr := h.sendError(conn, "INVALID_MESSAGE", err.Error()); sendErr != nil {
+				break
+			}
 			continue
 		}
-
-		slog.Info("Received WebSocket message",
-			"user_id", userID,
-			"article_id", articleID,
-			"message_type", msg.Type)
 
 		// Update activity timestamp for interactive messages using atomic operations
 		if msg.Type == "question" || msg.Type == "get_history" {
@@ -276,7 +274,7 @@ func (h *ChatHandler) handleMessages(conn *websocket.Conn, userID, articleID str
 		case "question":
 			h.handleQuestionMessage(conn, userID, articleID, msg)
 		case "get_history":
-			h.handleHistoryMessage(conn, userID, articleID, msg)
+			h.handleHistoryMessage(conn, userID, articleID)
 		}
 	}
 }
@@ -284,21 +282,12 @@ func (h *ChatHandler) handleMessages(conn *websocket.Conn, userID, articleID str
 // handleJoinMessage processes join requests
 func (h *ChatHandler) handleJoinMessage(conn *websocket.Conn, userID, articleID string, msg ChatMessage) {
 	// Join logic (validation of user permissions, etc.) will be implemented in Step 2 with service layer
-	slog.Info("User joined chat",
-		"user_id", userID,
-		"article_id", articleID,
-		"message_type", msg.Type)
 }
 
 // handleQuestionMessage processes user questions
 func (h *ChatHandler) handleQuestionMessage(conn *websocket.Conn, userID, articleID string, msg ChatMessage) {
 	// Generate message ID server-side
 	messageID := uuid.New().String()
-
-	slog.Info("Received chat message",
-		"user_id", userID,
-		"article_id", articleID,
-		"message", msg.Message)
 
 	// Process chat message using service layer
 	ctx := context.Background()
@@ -321,7 +310,7 @@ func (h *ChatHandler) handleQuestionMessage(conn *websocket.Conn, userID, articl
 
 	// Send complete response
 	chatResponse := ChatMessage{
-		Type:               "response",
+		Type:      "response",
 		MessageID: messageID,
 		Message:   response.Content,
 		// Note: Conversation context is now handled by OpenAI conversation containers
@@ -333,11 +322,7 @@ func (h *ChatHandler) handleQuestionMessage(conn *websocket.Conn, userID, articl
 }
 
 // handleHistoryMessage processes chat history requests
-func (h *ChatHandler) handleHistoryMessage(conn *websocket.Conn, userID, articleID string, msg ChatMessage) {
-	slog.Info("Chat history requested",
-		"user_id", userID,
-		"article_id", articleID,
-		"message_type", msg.Type)
+func (h *ChatHandler) handleHistoryMessage(conn *websocket.Conn, userID, articleID string) {
 
 	// Retrieve chat history using service layer
 	history, err := h.chatService.GetChatHistory(userID, articleID)
@@ -377,16 +362,18 @@ func (h *ChatHandler) handleHistoryMessage(conn *websocket.Conn, userID, article
 	}
 }
 
-// sendError sends error response to client
-func (h *ChatHandler) sendError(conn *websocket.Conn, code, message string) {
+// sendError sends error response to client, returns error if connection is dead
+func (h *ChatHandler) sendError(conn *websocket.Conn, code, message string) error {
 	errorResponse := ChatMessage{
 		Type:    "error",
 		Message: fmt.Sprintf("%s: %s", code, message),
 	}
 
 	if err := conn.WriteJSON(errorResponse); err != nil {
-		slog.Error("Failed to send error response", "error", err)
+		slog.Debug("Failed to send error response (connection may be closed)", "error", err)
+		return err
 	}
+	return nil
 }
 
 // validateChatMessage validates incoming WebSocket messages

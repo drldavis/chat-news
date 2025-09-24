@@ -18,7 +18,7 @@ interface ChatInterfaceProps {
 export function ChatInterface({ article, userId, className }: ChatInterfaceProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const { messages, sendMessage, isConnected } = useChatWebSocket({
+  const { messages, sendMessage, isConnected, connecting } = useChatWebSocket({
     articleId: article.id,
     userId
   });
@@ -87,8 +87,12 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
         {/* Chat Input */}
         <ChatInput
           onSendMessage={handleSendMessage}
-          placeholder={isConnected ? "Ask a question about this article..." : "Connecting to chat..."}
-          disabled={!isConnected}
+          placeholder={
+            connecting
+              ? "Connecting..."
+              : "Ask a question about this article..."
+          }
+          disabled={connecting}
         />
       </Card>
     </div>
