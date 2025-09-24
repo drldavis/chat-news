@@ -24,7 +24,7 @@ export function Header() {
       <div className="container mx-auto px-4 py-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-4">
-            <h1 className="text-2xl font-bold text-foreground">NewsChat</h1>
+            <h1 className="text-2xl font-bold text-foreground">ChatNews</h1>
           </div>
           
           <div className="flex items-center space-x-4">
