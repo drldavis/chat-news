@@ -18,7 +18,7 @@ interface ChatInterfaceProps {
 export function ChatInterface({ article, userId, className }: ChatInterfaceProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const { messages, sendMessage, isConnected, connecting } = useChatWebSocket({
+  const { messages, sendMessage, connecting } = useChatWebSocket({
     articleId: article.id,
     userId
   });

@@ -178,7 +178,7 @@ export function useChatWebSocket({
     }, delay);
 
     console.log(`WebSocket closed. Scheduling reconnect attempt #${nextAttempt} in ${delay}ms.`);
-  }, [baseReconnectDelayMs, maxFailedAttempts, maxReconnectDelayMs, onError]);
+  }, [baseReconnectDelayMs, failedAttempts, maxFailedAttempts, maxReconnectDelayMs, onError]);
 
   // Main connection effect
   useEffect(() => {
