@@ -1,14 +1,4 @@
-# Stage 1: Build frontend assets
-FROM node:20-bullseye AS frontend-builder
-WORKDIR /frontend
-
-# Install dependencies and build the production bundle
-COPY frontend/package*.json ./
-RUN npm ci
-COPY frontend ./
-RUN npm run build
-
-# Stage 2: Build Go application with cache mounts
+# Build stage with cache mounts
 FROM golang:1.24 AS builder
 WORKDIR /app
 
@@ -42,7 +32,7 @@ COPY --from=builder /go/bin/playwright /app/main ./
 
 # Copy static assets
 COPY config.dev.json ./
-COPY --from=frontend-builder /frontend/dist ./frontend/dist
+COPY frontend/dist ./frontend/dist
 
 # Install system dependencies first as root
 RUN apt-get update && apt-get install -y ca-certificates tzdata \
