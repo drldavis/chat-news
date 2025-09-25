@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,8 +10,40 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 export function LoginForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+
+  const resetError = () => {
+    if (error) {
+      setError('');
+    }
+  };
+
+  const passwordRequirements = useMemo(
+    () => [
+      {
+        label: 'At least 8 characters',
+        isMet: password.length >= 8
+      },
+      {
+        label: 'Contains an uppercase letter',
+        isMet: /[A-Z]/.test(password)
+      },
+      {
+        label: 'Contains a lowercase letter',
+        isMet: /[a-z]/.test(password)
+      },
+      {
+        label: 'Contains a number',
+        isMet: /\d/.test(password)
+      }
+    ],
+    [password]
+  );
+
+  const isPasswordValid = passwordRequirements.every((requirement) => requirement.isMet);
+  const passwordsMatch = password === confirmPassword && password.length > 0;
   
   const { 
     signInWithGoogle, 
@@ -63,10 +95,21 @@ export function LoginForm() {
     e.preventDefault();
     if (!email.trim() || !password.trim()) return;
 
+    if (!isPasswordValid) {
+      setError('Password does not meet the requirements');
+      return;
+    }
+
+    if (!passwordsMatch) {
+      setError('Passwords do not match');
+      return;
+    }
+
     setIsLoading(true);
     setError('');
     try {
       await signUpWithEmail(email, password);
+      setConfirmPassword('');
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Account creation failed');
     } finally {
@@ -130,7 +173,10 @@ export function LoginForm() {
                   type="email"
                   placeholder="Email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    resetError();
+                  }}
                   required
                   disabled={isLoading}
                 />
@@ -138,7 +184,10 @@ export function LoginForm() {
                   type="password"
                   placeholder="Password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    resetError();
+                  }}
                   required
                   disabled={isLoading}
                 />
@@ -158,23 +207,68 @@ export function LoginForm() {
                   type="email"
                   placeholder="Email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    resetError();
+                  }}
                   required
                   disabled={isLoading}
                 />
                 <Input
                   type="password"
-                  placeholder="Password (min 6 characters)"
+                  placeholder="Password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    resetError();
+                  }}
                   required
-                  minLength={6}
+                  minLength={8}
                   disabled={isLoading}
+                  autoComplete="new-password"
                 />
-                <Button 
-                  type="submit" 
-                  className="w-full" 
-                  disabled={isLoading || !email.trim() || password.length < 6}
+                <Input
+                  type="password"
+                  placeholder="Confirm password"
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    resetError();
+                  }}
+                  required
+                  disabled={isLoading}
+                  autoComplete="new-password"
+                />
+                {confirmPassword.length > 0 && !passwordsMatch && (
+                  <p className="text-sm text-destructive">Passwords do not match.</p>
+                )}
+                <div className="rounded-md border bg-muted/40 p-3 text-sm">
+                  <p className="mb-2 font-medium text-foreground">Password requirements</p>
+                  <ul className="space-y-1">
+                    {passwordRequirements.map((requirement) => (
+                      <li
+                        key={requirement.label}
+                        className={
+                          requirement.isMet
+                            ? 'text-emerald-600'
+                            : 'text-muted-foreground'
+                        }
+                      >
+                        {requirement.label}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={
+                    isLoading ||
+                    !email.trim() ||
+                    !isPasswordValid ||
+                    !confirmPassword.trim() ||
+                    !passwordsMatch
+                  }
                 >
                   {isLoading ? 'Creating Account...' : 'Create Account'}
                 </Button>
