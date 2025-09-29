@@ -1,5 +1,6 @@
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,12 +8,92 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
+const passwordRequirementChecks: Array<{ label: string; test: (value: string) => boolean }> = [
+  {
+    label: 'At least 8 characters',
+    test: (value: string) => value.length >= 8,
+  },
+  {
+    label: 'Contains an uppercase letter',
+    test: (value: string) => /[A-Z]/.test(value),
+  },
+  {
+    label: 'Contains a lowercase letter',
+    test: (value: string) => /[a-z]/.test(value),
+  },
+  {
+    label: 'Contains a number',
+    test: (value: string) => /\d/.test(value),
+  },
+];
+
+const doesPasswordMeetRequirements = (value: string) =>
+  passwordRequirementChecks.every(({ test }) => test(value));
+
 export function LoginForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-  
+
+  const resetError = () => {
+    if (error) {
+      setError('');
+    }
+  };
+
+  const passwordRequirements = useMemo(
+    () =>
+      passwordRequirementChecks.map(({ label, test }) => ({
+        label,
+        isMet: test(password),
+      })),
+    [password]
+  );
+
+  const isPasswordValid = useMemo(
+    () => passwordRequirementChecks.every(({ test }) => test(password)),
+    [password]
+  );
+  const passwordsMatch = password === confirmPassword && password.length > 0;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    const syncFieldsFromDom = () => {
+      const signInEmailInput = document.getElementById('signin-email') as HTMLInputElement | null;
+      const signInPasswordInput = document.getElementById('signin-password') as HTMLInputElement | null;
+      const signUpEmailInput = document.getElementById('signup-email') as HTMLInputElement | null;
+      const signUpPasswordInput = document.getElementById('signup-password') as HTMLInputElement | null;
+      const signUpConfirmInput = document.getElementById('signup-confirm-password') as HTMLInputElement | null;
+
+      if (signInEmailInput?.value) {
+        setEmail(signInEmailInput.value);
+      } else if (signUpEmailInput?.value) {
+        setEmail(signUpEmailInput.value);
+      }
+
+      if (signInPasswordInput?.value) {
+        setPassword(signInPasswordInput.value);
+      } else if (signUpPasswordInput?.value) {
+        setPassword(signUpPasswordInput.value);
+      }
+
+      if (signUpConfirmInput?.value) {
+        setConfirmPassword(signUpConfirmInput.value);
+      }
+    };
+
+    const timeouts = [0, 200, 1000].map((delay) => window.setTimeout(syncFieldsFromDom, delay));
+
+    return () => {
+      timeouts.forEach((timeoutId) => window.clearTimeout(timeoutId));
+    };
+  }, []);
+
   const { 
     signInWithGoogle, 
     signInWithGithub, 
@@ -44,14 +125,21 @@ export function LoginForm() {
     }
   };
 
-  const handleEmailSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim() || !password.trim()) return;
+  const handleEmailSignIn = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const formEmail = (formData.get('email') as string | null)?.trim() ?? '';
+    const formPassword = (formData.get('password') as string | null)?.trim() ?? '';
+
+    if (!formEmail || !formPassword) return;
+
+    setEmail(formEmail);
+    setPassword(formPassword);
 
     setIsLoading(true);
     setError('');
     try {
-      await signInWithEmail(email, password);
+      await signInWithEmail(formEmail, formPassword);
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Email sign-in failed');
     } finally {
@@ -59,14 +147,34 @@ export function LoginForm() {
     }
   };
 
-  const handleEmailSignUp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim() || !password.trim()) return;
+  const handleEmailSignUp = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const formEmail = (formData.get('email') as string | null)?.trim() ?? '';
+    const formPassword = (formData.get('new-password') as string | null)?.trim() ?? '';
+    const formConfirmPassword = (formData.get('confirm-password') as string | null)?.trim() ?? '';
+
+    if (!formEmail || !formPassword) return;
+
+    setEmail(formEmail);
+    setPassword(formPassword);
+    setConfirmPassword(formConfirmPassword);
+
+    if (!doesPasswordMeetRequirements(formPassword)) {
+      setError('Password does not meet the requirements');
+      return;
+    }
+
+    if (formPassword !== formConfirmPassword) {
+      setError('Passwords do not match');
+      return;
+    }
 
     setIsLoading(true);
     setError('');
     try {
-      await signUpWithEmail(email, password);
+      await signUpWithEmail(formEmail, formPassword);
+      setConfirmPassword('');
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Account creation failed');
     } finally {
@@ -125,22 +233,34 @@ export function LoginForm() {
             </TabsList>
             
             <TabsContent value="signin">
-              <form onSubmit={handleEmailSignIn} className="space-y-3">
+              <form onSubmit={handleEmailSignIn} className="space-y-3" data-auth="signin">
                 <Input
+                  id="signin-email"
+                  name="email"
                   type="email"
                   placeholder="Email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    resetError();
+                  }}
                   required
                   disabled={isLoading}
+                  autoComplete="email"
                 />
                 <Input
+                  id="signin-password"
+                  name="password"
                   type="password"
                   placeholder="Password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    resetError();
+                  }}
                   required
                   disabled={isLoading}
+                  autoComplete="current-password"
                 />
                 <Button 
                   type="submit" 
@@ -153,28 +273,80 @@ export function LoginForm() {
             </TabsContent>
             
             <TabsContent value="signup">
-              <form onSubmit={handleEmailSignUp} className="space-y-3">
+              <form onSubmit={handleEmailSignUp} className="space-y-3" data-auth="signup">
                 <Input
+                  id="signup-email"
+                  name="email"
                   type="email"
                   placeholder="Email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    resetError();
+                  }}
                   required
                   disabled={isLoading}
+                  autoComplete="email"
                 />
                 <Input
+                  id="signup-password"
+                  name="new-password"
                   type="password"
-                  placeholder="Password (min 6 characters)"
+                  placeholder="Password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    resetError();
+                  }}
                   required
-                  minLength={6}
+                  minLength={8}
                   disabled={isLoading}
+                  autoComplete="new-password"
                 />
-                <Button 
-                  type="submit" 
-                  className="w-full" 
-                  disabled={isLoading || !email.trim() || password.length < 6}
+                <Input
+                  id="signup-confirm-password"
+                  name="confirm-password"
+                  type="password"
+                  placeholder="Confirm password"
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    resetError();
+                  }}
+                  required
+                  disabled={isLoading}
+                  autoComplete="new-password"
+                />
+                {confirmPassword.length > 0 && !passwordsMatch && (
+                  <p className="text-sm text-destructive">Passwords do not match.</p>
+                )}
+                <div className="rounded-md border bg-muted/40 p-3 text-sm">
+                  <p className="mb-2 font-medium text-foreground">Password requirements</p>
+                  <ul className="space-y-1">
+                    {passwordRequirements.map((requirement) => (
+                      <li
+                        key={requirement.label}
+                        className={
+                          requirement.isMet
+                            ? 'text-emerald-600'
+                            : 'text-muted-foreground'
+                        }
+                      >
+                        {requirement.label}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={
+                    isLoading ||
+                    !email.trim() ||
+                    !isPasswordValid ||
+                    !confirmPassword.trim() ||
+                    !passwordsMatch
+                  }
                 >
                   {isLoading ? 'Creating Account...' : 'Create Account'}
                 </Button>
