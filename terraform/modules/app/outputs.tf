@@ -47,7 +47,7 @@ output "database_username" {
 # Firebase outputs
 output "firebase_project_id" {
   description = "The Firebase project ID"
-  value       = google_firebase_project.default.project
+  value       = var.project_id
 }
 
 output "firebase_auth_domain" {
@@ -113,17 +113,6 @@ output "domain_mapping_status" {
 output "docker_repository_url" {
   description = "The URL of the Docker repository"
   value       = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.main.repository_id}"
-}
-
-# GitHub Actions Workload Identity Federation outputs
-output "github_actions_wif_provider" {
-  description = "The Workload Identity Federation provider for GitHub Actions (use as WIF_PROVIDER secret)"
-  value       = var.github_repository != "" ? google_iam_workload_identity_pool_provider.github_actions[0].name : null
-}
-
-output "github_actions_service_account" {
-  description = "The service account email for GitHub Actions (use as WIF_SERVICE_ACCOUNT secret)"
-  value       = var.github_repository != "" ? google_service_account.github_actions[0].email : null
 }
 
 # Cloud Scheduler outputs

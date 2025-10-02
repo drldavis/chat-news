@@ -28,40 +28,46 @@ if [ ! -d "$TERRAFORM_DIR" ]; then
     exit 1
 fi
 
-echo "Getting Firebase configuration from Terraform outputs..."
+if [ -n "$FIREBASE_API_KEY" ] && [ -n "$FIREBASE_AUTH_DOMAIN" ]; then
+    echo "Using Firebase configuration from environment variables."
+    API_KEY="$FIREBASE_API_KEY"
+    AUTH_DOMAIN="$FIREBASE_AUTH_DOMAIN"
+else
+    echo "Getting Firebase configuration from Terraform outputs..."
 
-# Navigate to terraform directory
-cd "$TERRAFORM_DIR"
+    # Navigate to terraform directory
+    cd "$TERRAFORM_DIR"
 
-# Check if terraform is initialized
-if [ ! -d ".terraform" ]; then
-    echo "Error: Terraform not initialized in $TERRAFORM_DIR"
-    echo "Please run: cd $TERRAFORM_DIR && terraform init"
-    exit 1
+    # Check if terraform is initialized
+    if [ ! -d ".terraform" ]; then
+        echo "Error: Terraform not initialized in $TERRAFORM_DIR"
+        echo "Please run: cd $TERRAFORM_DIR && terraform init"
+        exit 1
+    fi
+
+    # Get Firebase configuration from Terraform outputs
+    echo "Retrieving Firebase configuration..."
+    API_KEY=$(terraform output -raw firebase_api_key 2>/dev/null)
+    AUTH_DOMAIN=$(terraform output -raw firebase_auth_domain 2>/dev/null)
+
+    # Navigate back to project root
+    cd - > /dev/null
+
+    # Verify required outputs
+    if [ -z "$API_KEY" ]; then
+        echo "Error: Could not get firebase_api_key from Terraform outputs"
+        echo "Make sure your Terraform configuration includes this output"
+        exit 1
+    fi
+
+    if [ -z "$AUTH_DOMAIN" ]; then
+        echo "Error: Could not get firebase_auth_domain from Terraform outputs"
+        echo "Make sure your Terraform configuration includes this output"
+        exit 1
+    fi
+
+    echo "✓ Retrieved Firebase configuration from Terraform"
 fi
-
-# Get Firebase configuration from Terraform outputs
-echo "Retrieving Firebase configuration..."
-API_KEY=$(terraform output -raw firebase_api_key 2>/dev/null)
-AUTH_DOMAIN=$(terraform output -raw firebase_auth_domain 2>/dev/null)
-
-# Navigate back to project root
-cd - > /dev/null
-
-# Verify required outputs
-if [ -z "$API_KEY" ]; then
-    echo "Error: Could not get firebase_api_key from Terraform outputs"
-    echo "Make sure your Terraform configuration includes this output"
-    exit 1
-fi
-
-if [ -z "$AUTH_DOMAIN" ]; then
-    echo "Error: Could not get firebase_auth_domain from Terraform outputs"
-    echo "Make sure your Terraform configuration includes this output"
-    exit 1
-fi
-
-echo "✓ Retrieved Firebase configuration from Terraform"
 
 # Create environment-specific .env file
 ENV_FILE="$FRONTEND_DIR/.env.$ENVIRONMENT"

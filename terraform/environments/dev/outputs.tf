@@ -95,17 +95,6 @@ output "domain_mapping_status" {
   value       = module.app.domain_mapping_status
 }
 
-# GitHub Actions CI/CD outputs
-output "github_actions_wif_provider" {
-  description = "Workload Identity Federation provider for GitHub Actions (add as WIF_PROVIDER secret)"
-  value       = module.app.github_actions_wif_provider
-}
-
-output "github_actions_service_account" {
-  description = "Service account email for GitHub Actions (add as WIF_SERVICE_ACCOUNT secret)"
-  value       = module.app.github_actions_service_account
-}
-
 # Configuration outputs for the Go application
 output "go_app_config" {
   description = "Configuration values for the Go application"

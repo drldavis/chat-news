@@ -34,6 +34,21 @@ provider "google-beta" {
   user_project_override = true
 }
 
+data "terraform_remote_state" "shared" {
+  backend = "gcs"
+
+  config = {
+    bucket = "chatnews-terraform-state-shared"
+    prefix = "terraform/state/shared"
+  }
+}
+
+locals {
+  github_repository        = try(data.terraform_remote_state.shared.outputs.github_repository, null)
+  github_actions_principal = try(data.terraform_remote_state.shared.outputs.github_actions_wif_principal, null)
+  github_actions_enabled   = coalesce(local.github_repository, "") != "" && coalesce(local.github_actions_principal, "") != ""
+}
+
 # Use the shared app module
 module "app" {
   source = "../../modules/app"
@@ -55,16 +70,70 @@ module "app" {
   github_client_secret = var.github_client_secret
 
   # Domain configuration
-  domain_name = var.domain_name
-
-  # GitHub Actions CI/CD configuration
-  github_repository = var.github_repository
+  domain_name          = var.domain_name
+  manage_custom_domain = false
 
   # Cloud Scheduler configuration
-  ingestion_schedule = "0 0 * * 0"  # Weekly on Sunday at midnight for dev
+  ingestion_schedule = "0 0 * * 0" # Weekly on Sunday at midnight for dev
 
   # Resource labels
   labels = merge(var.labels, {
     environment = "dev"
   })
+}
+
+resource "google_service_account" "github_actions" {
+  count = local.github_actions_enabled ? 1 : 0
+
+  account_id   = "github-actions-sa"
+  display_name = "GitHub Actions Service Account"
+  description  = "Service account for GitHub Actions deployments to dev"
+}
+
+resource "google_project_iam_member" "github_actions_run_admin" {
+  count = local.github_actions_enabled ? 1 : 0
+
+  project = var.project_id
+  role    = "roles/run.admin"
+  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
+}
+
+resource "google_project_iam_member" "github_actions_artifact_registry_writer" {
+  count = local.github_actions_enabled ? 1 : 0
+
+  project = var.project_id
+  role    = "roles/artifactregistry.writer"
+  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
+}
+
+resource "google_project_iam_member" "github_actions_service_account_user" {
+  count = local.github_actions_enabled ? 1 : 0
+
+  project = var.project_id
+  role    = "roles/iam.serviceAccountUser"
+  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
+}
+
+resource "google_project_iam_member" "github_actions_storage_admin" {
+  count = local.github_actions_enabled ? 1 : 0
+
+  project = var.project_id
+  role    = "roles/storage.admin"
+  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
+}
+
+resource "google_service_account_iam_member" "github_actions_workload_identity_user" {
+  count = local.github_actions_enabled ? 1 : 0
+
+  service_account_id = google_service_account.github_actions[0].name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = local.github_actions_principal
+}
+
+resource "google_service_account_iam_member" "github_actions_token_creator" {
+  count = local.github_actions_enabled ? 1 : 0
+
+  service_account_id = google_service_account.github_actions[0].name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "serviceAccount:${google_service_account.github_actions[0].email}"
 }

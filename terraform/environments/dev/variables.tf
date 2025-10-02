@@ -104,10 +104,3 @@ variable "labels" {
     managed-by  = "terraform"
   }
 }
-
-# GitHub Actions CI/CD configuration
-variable "github_repository" {
-  description = "GitHub repository in the format 'owner/repo' for Workload Identity Federation (e.g., 'username/news-chat')"
-  type        = string
-  default     = ""
-}
