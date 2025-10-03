@@ -126,7 +126,6 @@ When you run `terraform apply`, here's what gets deployed:
 #### 2. **Secret Management**
 - **Google Secret Manager secrets** for:
   - Database credentials
-  - JWT signing key
   - API keys (OpenAI)
   - Firebase configuration
 
@@ -145,6 +144,7 @@ When you run `terraform apply`, here's what gets deployed:
 - **Firebase project** setup
 - **Identity Platform** configuration
 - **Authentication** domain
+- **Authorized domains** managed via the module's `firebase_authorized_domains` variable (dev defaults to `localhost` for local testing)
 
 ### How Components Connect
 

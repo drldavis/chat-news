@@ -14,19 +14,17 @@ type Config struct {
 	AllowedOrigins []string `json:"allowed_origins"`
 
 	// Database
-	DBHost           string `json:"db_host"`
-	DBName           string `json:"db_name"`
-	DBUsernameSecret string `json:"db_username_secret"`
-	DBPasswordSecret string `json:"db_password_secret"`
+	DBHost               string `json:"db_host"`
+	DBInstanceConnection string `json:"db_instance_connection"`
+	DBName               string `json:"db_name"`
+	DBUsernameSecret     string `json:"db_username_secret"`
+	DBPasswordSecret     string `json:"db_password_secret"`
 
 	// GCP/Firebase
 	GCPProjectID string `json:"gcp_project_id"`
 
 	// External APIs
 	OpenAIAPIKeySecret string `json:"openai_api_key_secret"`
-
-	// JWT
-	JWTSecretName string `json:"jwt_secret_name"`
 }
 
 func Load(configPath string) (*Config, error) {
@@ -59,8 +57,14 @@ func (c *Config) Validate() error {
 	if c.Port == "" {
 		return fmt.Errorf("port is required")
 	}
-	if c.DBHost == "" {
-		return fmt.Errorf("db_host is required")
+	if c.Local {
+		if c.DBHost == "" {
+			return fmt.Errorf("db_host is required when running locally")
+		}
+	} else {
+		if c.DBInstanceConnection == "" {
+			return fmt.Errorf("db_instance_connection is required when running in cloud environments")
+		}
 	}
 	if c.DBName == "" {
 		return fmt.Errorf("db_name is required")
@@ -73,9 +77,6 @@ func (c *Config) Validate() error {
 	}
 	if c.GCPProjectID == "" {
 		return fmt.Errorf("gcp_project_id is required")
-	}
-	if c.JWTSecretName == "" {
-		return fmt.Errorf("jwt_secret_name is required")
 	}
 	return nil
 }

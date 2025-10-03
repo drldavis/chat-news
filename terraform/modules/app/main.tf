@@ -54,6 +54,12 @@ resource "google_firebase_project" "default" {
 resource "google_identity_platform_config" "auth" {
   project = var.project_id
 
+  authorized_domains = distinct(
+    concat([
+      "${var.project_id}.firebaseapp.com"
+    ], compact(var.firebase_authorized_domains))
+  )
+
   sign_in {
     allow_duplicate_emails = false
 
@@ -150,9 +156,13 @@ resource "google_sql_database_instance" "main" {
 
     ip_configuration {
       ipv4_enabled = true
-      authorized_networks {
-        name  = "all"
-        value = "0.0.0.0/0"
+
+      dynamic "authorized_networks" {
+        for_each = var.db_authorized_networks
+        content {
+          name  = authorized_networks.value.name
+          value = authorized_networks.value.cidr
+        }
       }
     }
   }

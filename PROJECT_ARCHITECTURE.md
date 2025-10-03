@@ -137,14 +137,13 @@ type Config struct {
     GCPProjectID             string `json:"gcp_project_id"`
     FirebaseAPIKeySecret     string `json:"firebase_api_key_secret"`
     FirebaseAuthDomainSecret string `json:"firebase_auth_domain_secret"`
-    JWTSecret                string `json:"jwt_secret"`
 }
 ```
 
 ### Secret Management
 - **Development**: Secrets in config files
 - **Production**: Google Secret Manager integration
-- **Pattern**: `*_secret` suffix for secret names, actual values loaded at runtime
+- **Pattern**: `*_secret` suffix for secret names, actual values loaded at runtime (Firebase issues end-user JWTs, so the backend no longer maintains its own signing key)
 
 ## Database Management
 
@@ -218,7 +217,7 @@ terraform/
 - **Cloud Run**: Serverless container hosting
 - **Cloud SQL**: Managed PostgreSQL database
 - **Secret Manager**: Secure secret storage
-- **Firebase**: Authentication and project setup (managed per-environment in its own GCP project)
+- **Firebase**: Authentication and project setup (managed per-environment in its own GCP project; additional sign-in domains are configured through the Terraform `firebase_authorized_domains` input)
 - **IAM**: Service accounts and permissions
 
 ## CI/CD Pipeline (GitHub Actions)
