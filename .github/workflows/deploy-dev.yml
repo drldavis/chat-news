@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  PROJECT_ID: chat-news-466102
+  PROJECT_ID: chat-news-dev-473721
   GAR_LOCATION: us-central1
   SERVICE: chatnews-dev
   REGION: us-central1
