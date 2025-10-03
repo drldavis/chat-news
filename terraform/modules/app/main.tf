@@ -291,15 +291,56 @@ resource "google_cloud_run_domain_mapping" "main" {
   depends_on = [google_cloud_run_service.main]
 }
 
-# DNS record for custom domain (only for subdomains of mychatnews.com)
+# DNS records for custom domains
+locals {
+  domain_is_subdomain = var.domain_name != "" && var.manage_custom_domain && can(regex("^[^.]+\\.mychatnews\\.com$", var.domain_name))
+  domain_is_apex      = var.domain_name != "" && var.manage_custom_domain && !local.domain_is_subdomain
+  cloud_run_apex_ipv4 = [
+    "216.239.32.21",
+    "216.239.34.21",
+    "216.239.36.21",
+    "216.239.38.21"
+  ]
+  cloud_run_apex_ipv6 = [
+    "2001:4860:4802:32::15",
+    "2001:4860:4802:34::15",
+    "2001:4860:4802:36::15",
+    "2001:4860:4802:38::15"
+  ]
+}
+
 resource "google_dns_record_set" "domain_mapping" {
-  count = var.domain_name != "" && var.manage_custom_domain && can(regex("^[^.]+\\.mychatnews\\.com$", var.domain_name)) ? 1 : 0
+  count = local.domain_is_subdomain ? 1 : 0
 
   name         = "${var.domain_name}."
   managed_zone = "mychatnews-com"
   type         = "CNAME"
   ttl          = 300
   rrdatas      = ["ghs.googlehosted.com."]
+
+  depends_on = [google_cloud_run_domain_mapping.main]
+}
+
+resource "google_dns_record_set" "domain_mapping_apex_a" {
+  count = local.domain_is_apex ? 1 : 0
+
+  name         = "${var.domain_name}."
+  managed_zone = "mychatnews-com"
+  type         = "A"
+  ttl          = 300
+  rrdatas      = local.cloud_run_apex_ipv4
+
+  depends_on = [google_cloud_run_domain_mapping.main]
+}
+
+resource "google_dns_record_set" "domain_mapping_apex_aaaa" {
+  count = local.domain_is_apex ? 1 : 0
+
+  name         = "${var.domain_name}."
+  managed_zone = "mychatnews-com"
+  type         = "AAAA"
+  ttl          = 300
+  rrdatas      = local.cloud_run_apex_ipv6
 
   depends_on = [google_cloud_run_domain_mapping.main]
 }
