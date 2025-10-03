@@ -22,6 +22,12 @@ variable "domain_name" {
   default     = "localhost:3000" # Default for development
 }
 
+variable "firebase_authorized_domains" {
+  description = "Additional Firebase Auth domains for the prod environment"
+  type        = list(string)
+  default     = []
+}
+
 # Database configuration
 variable "db_name" {
   description = "Name of the PostgreSQL database"

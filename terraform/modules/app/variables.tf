@@ -27,6 +27,15 @@ variable "db_username" {
   default     = "app_user"
 }
 
+variable "db_authorized_networks" {
+  description = "CIDR ranges that may reach the Cloud SQL public IP; leave empty to disallow public access"
+  type = list(object({
+    name = string
+    cidr = string
+  }))
+  default = []
+}
+
 # OAuth provider configuration
 variable "google_client_id" {
   description = "Google OAuth client ID"
@@ -83,6 +92,12 @@ variable "labels" {
   description = "Labels to apply to resources"
   type        = map(string)
   default     = {}
+}
+
+variable "firebase_authorized_domains" {
+  description = "Additional domains allowed to authenticate via Firebase"
+  type        = list(string)
+  default     = []
 }
 
 # Cloud Scheduler configuration

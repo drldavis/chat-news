@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"flag"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
+	"time"
 
+	cloudsqlpg "cloud.google.com/go/cloudsqlconn/postgres/pgxv5"
 	secretmanager "cloud.google.com/go/secretmanager/apiv1"
 	"cloud.google.com/go/secretmanager/apiv1/secretmanagerpb"
 	firebase "firebase.google.com/go/v4"
@@ -41,6 +44,64 @@ type Secrets struct {
 	DBUsername   string
 	DBPassword   string
 	OpenAIAPIKey string
+}
+
+func connectDatabase(ctx context.Context, cfg *config.Config, secrets Secrets) (*sqlx.DB, func(), error) {
+	if cfg.Local && cfg.DBHost != "" {
+		encodedUsername := url.QueryEscape(secrets.DBUsername)
+		encodedPassword := url.QueryEscape(secrets.DBPassword)
+		dbURL := fmt.Sprintf("postgresql://%s:%s@%s/%s?sslmode=disable",
+			encodedUsername, encodedPassword, cfg.DBHost, cfg.DBName,
+		)
+		db, err := sqlx.Connect("postgres", dbURL)
+		if err != nil {
+			return nil, nil, fmt.Errorf("connect local database: %w", err)
+		}
+		cleanup := func() {
+			db.Close()
+		}
+		return db, cleanup, nil
+	}
+
+	driverName := fmt.Sprintf("cloudsql-postgres-%d", time.Now().UnixNano())
+	cleanupDriver, err := cloudsqlpg.RegisterDriver(driverName)
+	if err != nil {
+		return nil, nil, fmt.Errorf("register Cloud SQL driver: %w", err)
+	}
+
+	dsn := fmt.Sprintf(
+		"host=%s user=%s password=%s dbname=%s sslmode=disable",
+		cfg.DBInstanceConnection,
+		secrets.DBUsername,
+		secrets.DBPassword,
+		cfg.DBName,
+	)
+
+	sqlDB, err := sql.Open(driverName, dsn)
+	if err != nil {
+		cleanupDriver()
+		return nil, nil, fmt.Errorf("open Cloud SQL connection: %w", err)
+	}
+	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
+	sqlDB.SetConnMaxLifetime(time.Hour)
+	sqlDB.SetMaxIdleConns(5)
+	sqlDB.SetMaxOpenConns(10)
+
+	db := sqlx.NewDb(sqlDB, "postgres")
+	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := db.PingContext(pingCtx); err != nil {
+		db.Close()
+		cleanupDriver()
+		return nil, nil, fmt.Errorf("ping Cloud SQL instance: %w", err)
+	}
+
+	cleanup := func() {
+		db.Close()
+		cleanupDriver()
+	}
+
+	return db, cleanup, nil
 }
 
 func main() {
@@ -92,16 +153,11 @@ func main() {
 	}
 
 	// Connect to database
-	// URL encode username and password to handle special characters
-	encodedUsername := url.QueryEscape(secrets.DBUsername)
-	encodedPassword := url.QueryEscape(secrets.DBPassword)
-	dbURL := fmt.Sprintf("postgresql://%s:%s@%s/%s?sslmode=disable",
-		encodedUsername, encodedPassword, cfg.DBHost, cfg.DBName)
-	db, err := sqlx.Connect("postgres", dbURL)
+	db, cleanup, err := connectDatabase(ctx, cfg, secrets)
 	if err != nil {
 		panic(fmt.Sprintf("Failed to connect to database: %v", err))
 	}
-	defer db.Close()
+	defer cleanup()
 
 	// Initialize stores
 	userStore := store.NewUserStore(db)

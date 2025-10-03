@@ -70,7 +70,8 @@ module "app" {
   github_client_secret = var.github_client_secret
 
   # Domain configuration
-  domain_name = var.domain_name
+  domain_name                 = var.domain_name
+  firebase_authorized_domains = var.firebase_authorized_domains
 
   # Cloud Scheduler configuration
   ingestion_schedule = "0 */2 * * *" # Every 2 hours for prod

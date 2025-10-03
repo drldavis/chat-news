@@ -4,12 +4,12 @@
   "allowed_origins": [
     "https://dev.mychatnews.com"
   ],
-  "db_host": "34.30.73.15:5432",
+  "db_host": "",
+  "db_instance_connection": "chat-news-dev-473721:us-central1:chatnews-dev",
   "db_name": "chatnews",
   "db_username_secret": "db-username",
-  "db_password_secret": "db-password-dev",
-  "gcp_project_id": "chat-news-466102",
+  "db_password_secret": "db-password",
+  "gcp_project_id": "chat-news-dev-473721",
   "openai_api_key_secret": "openai-api-key",
-  "jwt_secret_name": "jwt-secret",
   "local": false
 }

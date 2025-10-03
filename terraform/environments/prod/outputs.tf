@@ -101,6 +101,7 @@ output "go_app_config" {
   value = {
     gcp_project_id       = module.app.project_id
     db_host              = "${module.app.database_public_ip}:5432"
+    db_instance_connection = module.app.database_connection_name
     db_name              = module.app.database_name
     firebase_auth_domain = module.app.firebase_auth_domain
   }
