@@ -100,7 +100,7 @@ variable "labels" {
   type        = map(string)
   default = {
     project     = "news-chat"
-    environment = "development"
+    environment = "production"
     managed-by  = "terraform"
   }
 }

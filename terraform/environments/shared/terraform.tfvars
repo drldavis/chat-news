@@ -1,0 +1,7 @@
+project_id         = "chat-news-466102"
+region             = "us-central1"
+topics_bucket_name = "chatnews-topics"
+github_repository  = "drldavis/chat-news"
+dev_project_id     = "chat-news-dev-473721"
+prod_domain_name   = "mychatnews.com"
+dev_domain_name    = "dev.mychatnews.com"

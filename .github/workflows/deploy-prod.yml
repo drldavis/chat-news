@@ -4,11 +4,6 @@ on:
   release:
     types: [published]
   workflow_dispatch:
-    inputs:
-      confirm:
-        description: 'Type "CONFIRM" to deploy to production'
-        required: true
-        type: string
 
 env:
   PROJECT_ID: chat-news-466102
@@ -17,23 +12,8 @@ env:
   REGION: us-central1
 
 jobs:
-  # Safety check for manual production deployment
-  safety-check:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Validate confirmation
-        run: |
-          if [ "${{ github.event.inputs.confirm }}" != "CONFIRM" ]; then
-            echo "❌ Production deployment requires typing 'CONFIRM' to proceed"
-            exit 1
-          fi
-          echo "✅ Manual confirmation received for production deployment"
-
   # Fast validation - runs first to fail quickly
   test:
-    needs: [safety-check]
-    if: always() && (needs.safety-check.result == 'success' || needs.safety-check.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -94,12 +74,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: frontend/dist
-          key: frontend-build-${{ github.sha }}
+          key: frontend-build-prod-${{ github.sha }}
 
   # Build and deploy application
   deploy:
     needs: [test, build-frontend]
     runs-on: ubuntu-latest
+    environment: prod
     permissions:
       contents: read
       id-token: write
@@ -111,7 +92,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: frontend/dist
-          key: frontend-build-${{ github.sha }}
+          key: frontend-build-prod-${{ github.sha }}
           fail-on-cache-miss: true
 
       - name: Google Auth
@@ -162,7 +143,7 @@ jobs:
 
       - name: Run Database Migrations
         run: |
-          migrate -path migrations -database "${{ secrets.DATABASE_URL_PROD }}" up
+          migrate -path migrations -database "$DATABASE_URL_PROD" up
         env:
           DATABASE_URL_PROD: ${{ secrets.DATABASE_URL_PROD }}
 
@@ -180,7 +161,7 @@ jobs:
       - name: Sync topics to database
         run: |
           cd scripts/topics
-          python sync-topics-db.py --database-url "${{ secrets.DATABASE_URL_PROD }}"
+          python sync-topics-db.py --database-url "$DATABASE_URL_PROD"
         env:
           DATABASE_URL_PROD: ${{ secrets.DATABASE_URL_PROD }}
 
@@ -193,7 +174,7 @@ jobs:
           image: ${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.SERVICE }}/chatnews:latest
 
       - name: Show Output
-        run: echo ${{ steps.deploy.outputs.url }}
+        run: echo "Production deployment complete - ${{ steps.deploy.outputs.url }}"
 
       - name: Post-deployment health check
         run: |

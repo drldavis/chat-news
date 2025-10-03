@@ -192,24 +192,33 @@ Go Middleware → Validate Token → Extract User ID → Database Lookup
 terraform/
 ├── modules/
 │   └── app/                 # Reusable application infrastructure
-│       ├── main.tf          # Resources (Cloud Run, Cloud SQL, secrets)
+│       ├── main.tf          # Resources (Cloud Run, Cloud SQL, Firebase, scheduler)
 │       ├── variables.tf     # Input parameters
 │       └── outputs.tf       # Output values
 └── environments/
-    ├── dev/                 # Development environment
+    ├── shared/              # Global assets that prod owns (topics bucket, WIF)
+    │   ├── main.tf
+    │   ├── outputs.tf
+    │   └── terraform.tfvars
+    ├── dev/                 # Development environment (separate GCP project)
     │   ├── main.tf          # Uses app module with dev values
     │   ├── variables.tf     # Environment-specific variables
     │   ├── outputs.tf       # Environment outputs
-    │   └── terraform.tfvars # Actual values (not in git)
+    │   └── terraform.tfvars # Points at dedicated dev project ID
     └── prod/                # Production environment
         └── ... (same structure)
 ```
+
+**Project layout:**
+- `shared` and `prod` target the production GCP project (`chat-news-466102`).
+- `dev` targets its own non-prod GCP project (e.g., `chat-news-dev-123456`) so Firebase/Auth and Cloud SQL data stay isolated.
+- Shared resources such as the topics bucket, GitHub Actions Workload Identity Federation, and all Cloud Run custom domain/DNS mappings live in the prod project and are provisioned by the `shared` stack once.
 
 ### Key Infrastructure Components
 - **Cloud Run**: Serverless container hosting
 - **Cloud SQL**: Managed PostgreSQL database
 - **Secret Manager**: Secure secret storage
-- **Firebase**: Authentication and project setup
+- **Firebase**: Authentication and project setup (managed per-environment in its own GCP project)
 - **IAM**: Service accounts and permissions
 
 ## CI/CD Pipeline (GitHub Actions)

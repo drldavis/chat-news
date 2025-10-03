@@ -8,15 +8,15 @@ import (
 	"strconv"
 	"strings"
 
-	"google.golang.org/api/idtoken"
-	"google.golang.org/api/oauth2/v1"
 	"github.com/drldavis/chat-news/config"
 	"github.com/drldavis/chat-news/service"
+	"google.golang.org/api/idtoken"
+	"google.golang.org/api/oauth2/v1"
 )
 
 type IngestHandler struct {
-	articleService         *service.ArticleService
-	schedulerServiceEmail  string
+	articleService        *service.ArticleService
+	schedulerServiceEmail string
 	oauth2Service         *oauth2.Service
 	config                *config.Config
 }
@@ -25,8 +25,8 @@ func NewIngestHandler(articleService *service.ArticleService, schedulerServiceEm
 	return &IngestHandler{
 		articleService:        articleService,
 		schedulerServiceEmail: schedulerServiceEmail,
-		oauth2Service:        oauth2Service,
-		config:               cfg,
+		oauth2Service:         oauth2Service,
+		config:                cfg,
 	}
 }
 
@@ -98,16 +98,8 @@ func (h *IngestHandler) validateGoogleOIDCToken(ctx context.Context, tokenString
 		return false
 	}
 
-	// Get email from claims
-	email, ok := payload.Claims["email"].(string)
-	if !ok {
-		fmt.Printf("No email claim found in token\n")
-		return false
-	}
-
-	// Check if the email matches our expected scheduler service account
-	if email != h.schedulerServiceEmail {
-		fmt.Printf("Invalid service account email: %s, expected: %s\n", email, h.schedulerServiceEmail)
+	if payload.Subject != h.schedulerServiceEmail {
+		fmt.Printf("Invalid service account subject: %s, expected: %s\n", payload.Subject, h.schedulerServiceEmail)
 		return false
 	}
 

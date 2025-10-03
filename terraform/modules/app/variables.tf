@@ -73,22 +73,21 @@ variable "domain_name" {
   default     = ""
 }
 
+variable "manage_custom_domain" {
+  description = "Whether this environment should configure custom domain mapping and DNS"
+  type        = bool
+  default     = true
+}
+
 variable "labels" {
   description = "Labels to apply to resources"
   type        = map(string)
   default     = {}
 }
 
-# GitHub Actions CI/CD configuration
-variable "github_repository" {
-  description = "GitHub repository in the format 'owner/repo' for Workload Identity Federation"
-  type        = string
-  default     = ""
-}
-
 # Cloud Scheduler configuration
 variable "ingestion_schedule" {
   description = "Cron schedule for article ingestion"
   type        = string
-  default     = "0 * * * *"  # Default to hourly
+  default     = "0 * * * *" # Default to hourly
 }

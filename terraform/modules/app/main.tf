@@ -16,99 +16,62 @@ terraform {
   }
 }
 
-# Enable required APIs for the project
-resource "google_project_service" "firebase_auth" {
+# Enable required project services for this environment
+locals {
+  required_services = [
+    "firebase.googleapis.com",
+    "identitytoolkit.googleapis.com",
+    "sqladmin.googleapis.com",
+    "run.googleapis.com",
+    "domains.googleapis.com",
+    "dns.googleapis.com",
+    "secretmanager.googleapis.com",
+    "storage.googleapis.com",
+    "artifactregistry.googleapis.com",
+    "iam.googleapis.com",
+    "iamcredentials.googleapis.com",
+    "sts.googleapis.com",
+    "cloudscheduler.googleapis.com"
+  ]
+}
+
+resource "google_project_service" "core" {
+  for_each           = toset(local.required_services)
   project            = var.project_id
-  service            = "identitytoolkit.googleapis.com" # Firebase Authentication
+  service            = each.value
   disable_on_destroy = false
-}
-
-resource "google_project_service" "cloud_sql" {
-  service = "sqladmin.googleapis.com" # Cloud SQL
-}
-
-resource "google_project_service" "cloud_run" {
-  service = "run.googleapis.com" # Cloud Run for hosting
-}
-
-resource "google_project_service" "cloud_domains" {
-  service = "domains.googleapis.com" # For custom domain mapping
-}
-
-resource "google_project_service" "dns" {
-  service = "dns.googleapis.com" # For DNS record management
-}
-
-resource "google_project_service" "secret_manager" {
-  service = "secretmanager.googleapis.com" # Secret Manager
-}
-
-resource "google_project_service" "storage" {
-  service = "storage.googleapis.com" # Cloud Storage
-}
-
-# Topics storage bucket (shared across all environments)
-resource "google_storage_bucket" "topics" {
-  name     = "chatnews-topics"
-  location = "US"
-  project  = var.project_id
-
-  # Enable versioning for topics.json
-  versioning {
-    enabled = true
-  }
-
-  # Lifecycle policy to clean up old versions
-  lifecycle_rule {
-    condition {
-      num_newer_versions = 5
-    }
-    action {
-      type = "Delete"
-    }
-  }
-
-  # Prevent accidental deletion
-  lifecycle {
-    prevent_destroy = true
-  }
 }
 
 # Firebase project configuration
 resource "google_firebase_project" "default" {
   provider = google-beta
   project  = var.project_id
+
+  depends_on = [google_project_service.core["identitytoolkit.googleapis.com"]]
 }
 
-# Firebase Authentication configuration
+# Firebase Authentication configuration per environment
 resource "google_identity_platform_config" "auth" {
   project = var.project_id
 
-  # Enable sign-in methods
   sign_in {
     allow_duplicate_emails = false
 
-    # Enable email/password authentication
     email {
       enabled           = true
       password_required = true
     }
 
-    # Enable phone number authentication
     phone_number {
       enabled = true
     }
 
-    # Enable anonymous authentication (optional, for guest users)
     anonymous {
       enabled = true
     }
   }
 
-  depends_on = [
-    google_firebase_project.default,
-    google_project_service.firebase_auth
-  ]
+  depends_on = [google_firebase_project.default]
 }
 
 # Configure OAuth providers if credentials are provided
@@ -231,19 +194,12 @@ data "google_firebase_web_app_config" "default" {
 # API keys (OpenAI, Firebase) are stored in Secret Manager manually
 
 
-# Enable Artifact Registry API
-resource "google_project_service" "artifact_registry" {
-  service = "artifactregistry.googleapis.com"
-}
-
 # Create Artifact Registry repository for Docker images
 resource "google_artifact_registry_repository" "main" {
   location      = var.region
   repository_id = "chatnews-${var.environment}"
   description   = "Docker repository for ChatNews ${var.environment} environment"
   format        = "DOCKER"
-
-  depends_on = [google_project_service.artifact_registry]
 }
 
 # Cloud Run service
@@ -288,8 +244,6 @@ resource "google_cloud_run_service" "main" {
     percent         = 100
     latest_revision = true
   }
-
-  depends_on = [google_project_service.cloud_run]
 }
 
 # Create service account for Cloud Run
@@ -322,7 +276,7 @@ resource "google_cloud_run_service_iam_member" "public_access" {
 
 # Custom domain mapping for Cloud Run service
 resource "google_cloud_run_domain_mapping" "main" {
-  count    = var.domain_name != "" ? 1 : 0
+  count    = (var.domain_name != "" && var.manage_custom_domain) ? 1 : 0
   name     = var.domain_name
   location = var.region
 
@@ -334,15 +288,29 @@ resource "google_cloud_run_domain_mapping" "main" {
     route_name = google_cloud_run_service.main.name
   }
 
-  depends_on = [
-    google_project_service.cloud_domains,
-    google_cloud_run_service.main
+  depends_on = [google_cloud_run_service.main]
+}
+
+# DNS records for custom domains
+locals {
+  domain_is_subdomain = var.domain_name != "" && var.manage_custom_domain && can(regex("^[^.]+\\.mychatnews\\.com$", var.domain_name))
+  domain_is_apex      = var.domain_name != "" && var.manage_custom_domain && !local.domain_is_subdomain
+  cloud_run_apex_ipv4 = [
+    "216.239.32.21",
+    "216.239.34.21",
+    "216.239.36.21",
+    "216.239.38.21"
+  ]
+  cloud_run_apex_ipv6 = [
+    "2001:4860:4802:32::15",
+    "2001:4860:4802:34::15",
+    "2001:4860:4802:36::15",
+    "2001:4860:4802:38::15"
   ]
 }
 
-# DNS record for custom domain (only for subdomains of mychatnews.com)
 resource "google_dns_record_set" "domain_mapping" {
-  count = var.domain_name != "" && can(regex("^[^.]+\\.mychatnews\\.com$", var.domain_name)) ? 1 : 0
+  count = local.domain_is_subdomain ? 1 : 0
 
   name         = "${var.domain_name}."
   managed_zone = "mychatnews-com"
@@ -353,119 +321,28 @@ resource "google_dns_record_set" "domain_mapping" {
   depends_on = [google_cloud_run_domain_mapping.main]
 }
 
-# Enable additional APIs for Workload Identity Federation
-resource "google_project_service" "iam_credentials" {
-  service = "iamcredentials.googleapis.com"
+resource "google_dns_record_set" "domain_mapping_apex_a" {
+  count = local.domain_is_apex ? 1 : 0
+
+  name         = "${var.domain_name}."
+  managed_zone = "mychatnews-com"
+  type         = "A"
+  ttl          = 300
+  rrdatas      = local.cloud_run_apex_ipv4
+
+  depends_on = [google_cloud_run_domain_mapping.main]
 }
 
-resource "google_project_service" "sts" {
-  service = "sts.googleapis.com"
-}
+resource "google_dns_record_set" "domain_mapping_apex_aaaa" {
+  count = local.domain_is_apex ? 1 : 0
 
-# Workload Identity Federation for GitHub Actions
-resource "google_iam_workload_identity_pool" "github_actions" {
-  count = var.github_repository != "" ? 1 : 0
+  name         = "${var.domain_name}."
+  managed_zone = "mychatnews-com"
+  type         = "AAAA"
+  ttl          = 300
+  rrdatas      = local.cloud_run_apex_ipv6
 
-  workload_identity_pool_id = "github-actions-pool"
-  display_name              = "GitHub Actions Pool"
-  description               = "Pool for GitHub Actions authentication"
-}
-
-resource "google_iam_workload_identity_pool_provider" "github_actions" {
-  count = var.github_repository != "" ? 1 : 0
-
-  workload_identity_pool_id          = google_iam_workload_identity_pool.github_actions[0].workload_identity_pool_id
-  workload_identity_pool_provider_id = "github-actions-provider"
-  display_name                       = "GitHub Actions Provider"
-  description                        = "Provider for GitHub Actions OIDC tokens"
-
-  attribute_mapping = {
-    "google.subject"             = "assertion.sub"
-    "attribute.actor"            = "assertion.actor"
-    "attribute.repository"       = "assertion.repository"
-    "attribute.repository_owner" = "assertion.repository_owner"
-  }
-
-  attribute_condition = "assertion.repository == '${var.github_repository}'"
-
-  oidc {
-    issuer_uri = "https://token.actions.githubusercontent.com"
-  }
-}
-
-# Service Account for GitHub Actions
-resource "google_service_account" "github_actions" {
-  count = var.github_repository != "" ? 1 : 0
-
-  account_id   = "github-actions-sa"
-  display_name = "GitHub Actions Service Account"
-  description  = "Service account for GitHub Actions deployment"
-}
-
-# Grant necessary permissions to GitHub Actions Service Account
-resource "google_project_iam_member" "github_actions_run_admin" {
-  count = var.github_repository != "" ? 1 : 0
-
-  project = var.project_id
-  role    = "roles/run.admin"
-  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
-}
-
-resource "google_project_iam_member" "github_actions_artifact_registry_writer" {
-  count = var.github_repository != "" ? 1 : 0
-
-  project = var.project_id
-  role    = "roles/artifactregistry.writer"
-  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
-}
-
-resource "google_project_iam_member" "github_actions_service_account_user" {
-  count = var.github_repository != "" ? 1 : 0
-
-  project = var.project_id
-  role    = "roles/iam.serviceAccountUser"
-  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
-}
-
-resource "google_project_iam_member" "github_actions_storage_admin" {
-  count = var.github_repository != "" ? 1 : 0
-
-  project = var.project_id
-  role    = "roles/storage.admin"
-  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
-}
-
-# GitHub Actions Service Account has minimal permissions for application deployment only
-# Infrastructure management is handled by separate manual workflow with higher permissions
-
-# Bind GitHub repository to Service Account for Workload Identity
-resource "google_service_account_iam_member" "github_actions_workload_identity_user" {
-  count = var.github_repository != "" ? 1 : 0
-
-  service_account_id = google_service_account.github_actions[0].name
-  role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/projects/${data.google_project.project.number}/locations/global/workloadIdentityPools/github-actions-pool/attribute.repository/${var.github_repository}"
-
-  depends_on = [google_iam_workload_identity_pool.github_actions]
-}
-
-# Allow GitHub Actions service account to impersonate itself for token creation
-resource "google_service_account_iam_member" "github_actions_token_creator" {
-  count = var.github_repository != "" ? 1 : 0
-
-  service_account_id = google_service_account.github_actions[0].name
-  role               = "roles/iam.serviceAccountTokenCreator"
-  member             = "serviceAccount:${google_service_account.github_actions[0].email}"
-}
-
-# Data source to get project number
-data "google_project" "project" {
-  project_id = var.project_id
-}
-
-# Enable Cloud Scheduler API
-resource "google_project_service" "cloud_scheduler" {
-  service = "cloudscheduler.googleapis.com"
+  depends_on = [google_cloud_run_domain_mapping.main]
 }
 
 # Create service account for Cloud Scheduler
@@ -513,7 +390,7 @@ resource "google_cloud_scheduler_job" "article_ingestion" {
   }
 
   depends_on = [
-    google_project_service.cloud_scheduler,
+    google_service_account.scheduler,
     google_cloud_run_service.main
   ]
 }
@@ -533,7 +410,12 @@ resource "null_resource" "update_frontend_config" {
   provisioner "local-exec" {
     # Navigate to project root (two levels up from terraform/modules/app)
     working_dir = "../../.."
-    command     = "./scripts/setup-frontend-env.sh ${var.environment}${var.environment == "dev" ? " && ./scripts/setup-frontend-env.sh local" : ""}"
+    environment = {
+      FIREBASE_API_KEY     = data.google_firebase_web_app_config.default.api_key
+      FIREBASE_AUTH_DOMAIN = "${var.project_id}.firebaseapp.com"
+    }
+
+    command = "./scripts/setup-frontend-env.sh ${var.environment}${var.environment == "dev" ? " && ./scripts/setup-frontend-env.sh local" : ""}"
   }
 
   # Only run this after Firebase resources are created

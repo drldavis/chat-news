@@ -52,26 +52,56 @@ output "firebase_auth_domain" {
   value       = module.app.firebase_auth_domain
 }
 
-# Secret Manager outputs
-output "db_username_secret_name" {
-  description = "The name of the database username secret"
-  value       = module.app.db_username_secret_name
+output "firebase_api_key" {
+  description = "Firebase Web API key"
+  value       = module.app.firebase_api_key
+  sensitive   = true
 }
 
-output "db_password_secret_name" {
-  description = "The name of the database password secret"
-  value       = module.app.db_password_secret_name
+output "firebase_app_id" {
+  description = "Firebase App ID"
+  value       = module.app.firebase_app_id
+  sensitive   = true
+}
+
+output "firebase_messaging_sender_id" {
+  description = "Firebase Messaging Sender ID"
+  value       = module.app.firebase_messaging_sender_id
+  sensitive   = true
+}
+
+output "firebase_config" {
+  description = "Complete Firebase configuration for frontend"
+  value       = module.app.firebase_config
+  sensitive   = true
+}
+
+# Secret Manager outputs
+# Note: Secrets are now managed manually outside of Terraform for security
+
+# Cloud Run outputs
+output "cloud_run_service_url" {
+  description = "The URL of the deployed Cloud Run service"
+  value       = module.app.cloud_run_service_url
+}
+
+output "cloud_run_service_name" {
+  description = "The name of the Cloud Run service"
+  value       = module.app.cloud_run_service_name
+}
+
+output "domain_mapping_status" {
+  description = "Domain mapping configuration and DNS setup instructions"
+  value       = module.app.domain_mapping_status
 }
 
 # Configuration outputs for the Go application
 output "go_app_config" {
   description = "Configuration values for the Go application"
   value = {
-    gcp_project_id         = module.app.project_id
-    db_host               = "${module.app.database_public_ip}:5432"
-    db_name               = module.app.database_name
-    db_username_secret    = module.app.db_username_secret_name
-    db_password_secret    = module.app.db_password_secret_name
-    firebase_auth_domain  = module.app.firebase_auth_domain
+    gcp_project_id       = module.app.project_id
+    db_host              = "${module.app.database_public_ip}:5432"
+    db_name              = module.app.database_name
+    firebase_auth_domain = module.app.firebase_auth_domain
   }
 }

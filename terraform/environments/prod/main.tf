@@ -1,12 +1,12 @@
 terraform {
   required_version = ">= 1.0"
-  
+
   # Configure remote state for prod environment
   backend "gcs" {
     bucket = "chatnews-terraform-state-prod"
     prefix = "terraform/state"
   }
-  
+
   required_providers {
     google = {
       source  = "hashicorp/google"
@@ -21,27 +21,46 @@ terraform {
 
 # Configure the Google provider
 provider "google" {
-  project = var.project_id
-  region  = var.region
+  project               = var.project_id
+  region                = var.region
+  billing_project       = var.project_id
+  user_project_override = true
 }
 
 provider "google-beta" {
-  project = var.project_id
-  region  = var.region
+  project               = var.project_id
+  region                = var.region
+  billing_project       = var.project_id
+  user_project_override = true
+}
+
+data "terraform_remote_state" "shared" {
+  backend = "gcs"
+
+  config = {
+    bucket = "chatnews-terraform-state-shared"
+    prefix = "terraform/state/shared"
+  }
+}
+
+locals {
+  github_repository        = try(data.terraform_remote_state.shared.outputs.github_repository, null)
+  github_actions_principal = try(data.terraform_remote_state.shared.outputs.github_actions_wif_principal, null)
+  github_actions_enabled   = coalesce(local.github_repository, "") != "" && coalesce(local.github_actions_principal, "") != ""
 }
 
 # Use the shared app module
 module "app" {
   source = "../../modules/app"
-  
+
   project_id  = var.project_id
   region      = var.region
   environment = "prod"
-  
+
   # Database configuration
   db_name     = var.db_name
   db_username = var.db_username
-  
+
   # OAuth configuration (optional)
   google_client_id     = var.google_client_id
   google_client_secret = var.google_client_secret
@@ -49,15 +68,71 @@ module "app" {
   apple_client_secret  = var.apple_client_secret
   github_client_id     = var.github_client_id
   github_client_secret = var.github_client_secret
-  
+
   # Domain configuration
   domain_name = var.domain_name
-  
+
   # Cloud Scheduler configuration
-  ingestion_schedule = "0 */2 * * *"  # Every 2 hours for prod
-  
+  ingestion_schedule = "0 */2 * * *" # Every 2 hours for prod
+
   # Resource labels
   labels = merge(var.labels, {
     environment = "prod"
   })
+}
+
+resource "google_service_account" "github_actions" {
+  count = local.github_actions_enabled ? 1 : 0
+
+  account_id   = "github-actions-sa"
+  display_name = "GitHub Actions Service Account"
+  description  = "Service account for GitHub Actions deployments to prod"
+}
+
+resource "google_project_iam_member" "github_actions_run_admin" {
+  count = local.github_actions_enabled ? 1 : 0
+
+  project = var.project_id
+  role    = "roles/run.admin"
+  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
+}
+
+resource "google_project_iam_member" "github_actions_artifact_registry_writer" {
+  count = local.github_actions_enabled ? 1 : 0
+
+  project = var.project_id
+  role    = "roles/artifactregistry.writer"
+  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
+}
+
+resource "google_project_iam_member" "github_actions_service_account_user" {
+  count = local.github_actions_enabled ? 1 : 0
+
+  project = var.project_id
+  role    = "roles/iam.serviceAccountUser"
+  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
+}
+
+resource "google_project_iam_member" "github_actions_storage_admin" {
+  count = local.github_actions_enabled ? 1 : 0
+
+  project = var.project_id
+  role    = "roles/storage.admin"
+  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
+}
+
+resource "google_service_account_iam_member" "github_actions_workload_identity_user" {
+  count = local.github_actions_enabled ? 1 : 0
+
+  service_account_id = google_service_account.github_actions[0].name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = local.github_actions_principal
+}
+
+resource "google_service_account_iam_member" "github_actions_token_creator" {
+  count = local.github_actions_enabled ? 1 : 0
+
+  service_account_id = google_service_account.github_actions[0].name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "serviceAccount:${google_service_account.github_actions[0].email}"
 }
