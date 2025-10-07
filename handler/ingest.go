@@ -19,6 +19,7 @@ type IngestHandler struct {
 	schedulerServiceEmail string
 	oauth2Service         *oauth2.Service
 	config                *config.Config
+	validateIDToken       func(ctx context.Context, token, audience string) (*idtoken.Payload, error)
 }
 
 func NewIngestHandler(articleService *service.ArticleService, schedulerServiceEmail string, oauth2Service *oauth2.Service, cfg *config.Config) *IngestHandler {
@@ -27,6 +28,7 @@ func NewIngestHandler(articleService *service.ArticleService, schedulerServiceEm
 		schedulerServiceEmail: schedulerServiceEmail,
 		oauth2Service:         oauth2Service,
 		config:                cfg,
+		validateIDToken:       idtoken.Validate,
 	}
 }
 
@@ -79,14 +81,33 @@ func (h *IngestHandler) isValidSchedulerRequest(r *http.Request) bool {
 
 	token := parts[1]
 
+	proto := r.Header.Get("X-Forwarded-Proto")
+	if proto == "" {
+		if r.TLS != nil {
+			proto = "https"
+		} else {
+			proto = "http"
+		}
+	}
+
+	audience := ""
+	if host := r.Host; host != "" {
+		audience = fmt.Sprintf("%s://%s", proto, host)
+	}
+
 	// Validate the Google OIDC token
-	return h.validateGoogleOIDCToken(r.Context(), token)
+	return h.validateGoogleOIDCToken(r.Context(), token, audience)
 }
 
 // validateGoogleOIDCToken validates a Google OIDC token using Google's idtoken library
-func (h *IngestHandler) validateGoogleOIDCToken(ctx context.Context, tokenString string) bool {
+func (h *IngestHandler) validateGoogleOIDCToken(ctx context.Context, tokenString, audience string) bool {
+	validator := h.validateIDToken
+	if validator == nil {
+		validator = idtoken.Validate
+	}
+
 	// Validate the OIDC token using Google's library
-	payload, err := idtoken.Validate(ctx, tokenString, "")
+	payload, err := validator(ctx, tokenString, audience)
 	if err != nil {
 		fmt.Printf("OIDC token validation failed: %v\n", err)
 		return false
@@ -98,8 +119,15 @@ func (h *IngestHandler) validateGoogleOIDCToken(ctx context.Context, tokenString
 		return false
 	}
 
-	if payload.Subject != h.schedulerServiceEmail {
-		fmt.Printf("Invalid service account subject: %s, expected: %s\n", payload.Subject, h.schedulerServiceEmail)
+	emailClaim, ok := payload.Claims["email"].(string)
+	if !ok || emailClaim == "" {
+		fmt.Printf("OIDC token missing email claim for subject: %s\n", payload.Subject)
+		return false
+	}
+
+	// Verify the email matches the expected service account email
+	if emailClaim != h.schedulerServiceEmail {
+		fmt.Printf("Invalid service account email: %s, expected: %s\n", emailClaim, h.schedulerServiceEmail)
 		return false
 	}
 
