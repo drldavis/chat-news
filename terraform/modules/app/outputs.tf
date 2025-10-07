@@ -109,6 +109,11 @@ output "domain_mapping_status" {
   } : null
 }
 
+output "api_custom_domain" {
+  description = "The custom domain mapped to the Cloud Run service, if configured"
+  value       = try(google_cloud_run_domain_mapping.main[0].name, "")
+}
+
 # Artifact Registry outputs
 output "docker_repository_url" {
   description = "The URL of the Docker repository"
