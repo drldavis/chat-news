@@ -14,23 +14,75 @@ env:
   DB_NAME: chatnews
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      database: ${{ steps.filter.outputs.database }}
+      config: ${{ steps.filter.outputs.config }}
+      docker: ${{ steps.filter.outputs.docker }}
+      scripts: ${{ steps.filter.outputs.scripts }}
+      deploy: ${{ steps.filter.outputs.backend == 'true' || steps.filter.outputs.frontend == 'true' || steps.filter.outputs.database == 'true' || steps.filter.outputs.config == 'true' || steps.filter.outputs.docker == 'true' || steps.filter.outputs.scripts == 'true' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect required workflows
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            backend:
+              - '**/*.go'
+              - 'go.mod'
+              - 'go.sum'
+              - 'Dockerfile'
+              - 'Makefile'
+              - 'handler/**'
+              - 'service/**'
+              - 'middleware/**'
+              - 'store/**'
+              - 'connection/**'
+              - 'types/**'
+              - 'errors/**'
+            frontend:
+              - 'frontend/**'
+            database:
+              - 'migrations/**'
+            config:
+              - 'config/**'
+              - '*.json'
+            docker:
+              - 'Dockerfile'
+              - 'docker-compose.yml'
+            scripts:
+              - 'scripts/**'
+
   # Fast validation
   test:
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up Go
+        if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.docker == 'true' || needs.changes.outputs.scripts == 'true'
         uses: actions/setup-go@v5
         with:
           go-version: '1.24'
           cache: true
 
       - name: Run Go tests
+        if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.database == 'true' || needs.changes.outputs.config == 'true' || needs.changes.outputs.docker == 'true' || needs.changes.outputs.scripts == 'true'
         run: go test ./...
 
       - name: Set up Node.js
+        if: needs.changes.outputs.frontend == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -38,21 +90,23 @@ jobs:
           cache-dependency-path: 'frontend/package-lock.json'
 
       - name: Install frontend dependencies
+        if: needs.changes.outputs.frontend == 'true'
         run: npm ci
         working-directory: ./frontend
 
       - name: Frontend lint and typecheck
+        if: needs.changes.outputs.frontend == 'true'
         run: npm run lint
         working-directory: ./frontend
 
   # Build frontend
   build-frontend:
-    needs: test
+    needs: [changes, test]
+    if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -65,7 +119,7 @@ jobs:
         run: npm ci
         working-directory: ./frontend
 
-      - name: Set environment config  
+      - name: Set environment config
         run: |
           cp frontend/.env.dev frontend/.env.local
 
@@ -81,7 +135,8 @@ jobs:
 
   # Deploy to dev
   deploy:
-    needs: [test, build-frontend]
+    needs: [changes, test, build-frontend]
+    if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     environment: dev
     permissions:
