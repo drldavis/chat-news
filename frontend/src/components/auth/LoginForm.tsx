@@ -33,7 +33,6 @@ const doesPasswordMeetRequirements = (value: string) =>
 export function LoginForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -56,7 +55,6 @@ export function LoginForm() {
     () => passwordRequirementChecks.every(({ test }) => test(password)),
     [password]
   );
-  const passwordsMatch = password === confirmPassword && password.length > 0;
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -68,7 +66,6 @@ export function LoginForm() {
       const signInPasswordInput = document.getElementById('signin-password') as HTMLInputElement | null;
       const signUpEmailInput = document.getElementById('signup-email') as HTMLInputElement | null;
       const signUpPasswordInput = document.getElementById('signup-password') as HTMLInputElement | null;
-      const signUpConfirmInput = document.getElementById('signup-confirm-password') as HTMLInputElement | null;
 
       if (signInEmailInput?.value) {
         setEmail(signInEmailInput.value);
@@ -80,10 +77,6 @@ export function LoginForm() {
         setPassword(signInPasswordInput.value);
       } else if (signUpPasswordInput?.value) {
         setPassword(signUpPasswordInput.value);
-      }
-
-      if (signUpConfirmInput?.value) {
-        setConfirmPassword(signUpConfirmInput.value);
       }
     };
 
@@ -152,21 +145,14 @@ export function LoginForm() {
     const formData = new FormData(event.currentTarget);
     const formEmail = (formData.get('email') as string | null)?.trim() ?? '';
     const formPassword = (formData.get('new-password') as string | null)?.trim() ?? '';
-    const formConfirmPassword = (formData.get('confirm-password') as string | null)?.trim() ?? '';
 
     if (!formEmail || !formPassword) return;
 
     setEmail(formEmail);
     setPassword(formPassword);
-    setConfirmPassword(formConfirmPassword);
 
     if (!doesPasswordMeetRequirements(formPassword)) {
       setError('Password does not meet the requirements');
-      return;
-    }
-
-    if (formPassword !== formConfirmPassword) {
-      setError('Passwords do not match');
       return;
     }
 
@@ -174,7 +160,6 @@ export function LoginForm() {
     setError('');
     try {
       await signUpWithEmail(formEmail, formPassword);
-      setConfirmPassword('');
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Account creation failed');
     } finally {
@@ -303,23 +288,6 @@ export function LoginForm() {
                   disabled={isLoading}
                   autoComplete="new-password"
                 />
-                <Input
-                  id="signup-confirm-password"
-                  name="confirm-password"
-                  type="password"
-                  placeholder="Confirm password"
-                  value={confirmPassword}
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value);
-                    resetError();
-                  }}
-                  required
-                  disabled={isLoading}
-                  autoComplete="new-password"
-                />
-                {confirmPassword.length > 0 && !passwordsMatch && (
-                  <p className="text-sm text-destructive">Passwords do not match.</p>
-                )}
                 <div className="rounded-md border bg-muted/40 p-3 text-sm">
                   <p className="mb-2 font-medium text-foreground">Password requirements</p>
                   <ul className="space-y-1">
@@ -343,9 +311,7 @@ export function LoginForm() {
                   disabled={
                     isLoading ||
                     !email.trim() ||
-                    !isPasswordValid ||
-                    !confirmPassword.trim() ||
-                    !passwordsMatch
+                    !isPasswordValid
                   }
                 >
                   {isLoading ? 'Creating Account...' : 'Create Account'}
