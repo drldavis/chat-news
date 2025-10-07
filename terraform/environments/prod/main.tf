@@ -122,6 +122,14 @@ resource "google_project_iam_member" "github_actions_storage_admin" {
   member  = "serviceAccount:${google_service_account.github_actions[0].email}"
 }
 
+resource "google_project_iam_member" "github_actions_cloud_sql_client" {
+  count = local.github_actions_enabled ? 1 : 0
+
+  project = var.project_id
+  role    = "roles/cloudsql.client"
+  member  = "serviceAccount:${google_service_account.github_actions[0].email}"
+}
+
 # Allow GitHub Actions service account to read production database credentials
 # from Secret Manager so CI/CD can run migrations safely.
 resource "google_secret_manager_secret_iam_member" "github_actions_db_username" {

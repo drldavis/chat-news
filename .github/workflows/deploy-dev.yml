@@ -109,13 +109,15 @@ jobs:
 
       - name: Download Cloud SQL Auth Proxy
         run: |
-          curl -sSL https://dl.google.com/cloudsql/cloud-sql-proxy.linux.amd64 -o cloud-sql-proxy
+          curl -sSLo cloud-sql-proxy https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.11.2/cloud-sql-proxy.linux.amd64
           chmod +x cloud-sql-proxy
 
       - name: Start Cloud SQL Auth Proxy
         run: |
-          ./cloud-sql-proxy --port 5432 \
-            --token="${{ steps.auth.outputs.access_token }}" \
+          ./cloud-sql-proxy \
+            --address 127.0.0.1 \
+            --port 5432 \
+            --credentials-file="${{ steps.auth.outputs.credentials_file_path }}" \
             ${{ env.CLOUD_SQL_CONNECTION_NAME }} &
           echo $! > cloud-sql-proxy.pid
           sleep 5

@@ -83,7 +83,7 @@ resource "google_identity_platform_config" "auth" {
 # Configure OAuth providers if credentials are provided
 resource "google_identity_platform_oauth_idp_config" "google_oauth" {
   project      = var.project_id
-  name         = "google.com"
+  name         = "oidc.google"
   display_name = "Google"
   enabled      = var.google_client_id != ""
   issuer       = "https://accounts.google.com"
@@ -98,7 +98,7 @@ resource "google_identity_platform_oauth_idp_config" "google_oauth" {
 
 resource "google_identity_platform_oauth_idp_config" "apple_oauth" {
   project      = var.project_id
-  name         = "apple.com"
+  name         = "oidc.apple"
   display_name = "Apple"
   enabled      = var.apple_client_id != ""
   issuer       = "https://appleid.apple.com"
@@ -113,7 +113,7 @@ resource "google_identity_platform_oauth_idp_config" "apple_oauth" {
 
 resource "google_identity_platform_oauth_idp_config" "github_oauth" {
   project      = var.project_id
-  name         = "github.com"
+  name         = "oidc.github"
   display_name = "GitHub"
   enabled      = var.github_client_id != ""
   issuer       = "https://github.com"
