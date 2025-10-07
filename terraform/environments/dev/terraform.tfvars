@@ -21,5 +21,5 @@ labels = {
 }
 
 # Google OAuth configuration
-google_client_id     = "value"
-google_client_secret = "value"
+google_client_id     = "1053779555693-g2vfgc3cr82fqn881k6a8rp1ucic4v1o.apps.googleusercontent.com"
+google_client_secret = "REMOVED_OAUTH_CLIENT_SECRET"
