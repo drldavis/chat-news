@@ -95,6 +95,11 @@ output "domain_mapping_status" {
   value       = module.app.domain_mapping_status
 }
 
+output "api_custom_domain" {
+  description = "Custom domain mapped to the Cloud Run service, if configured"
+  value       = module.app.api_custom_domain
+}
+
 # Configuration outputs for the Go application
 output "go_app_config" {
   description = "Configuration values for the Go application"
