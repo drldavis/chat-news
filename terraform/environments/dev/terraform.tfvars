@@ -19,3 +19,7 @@ labels = {
   environment = "development"
   managed-by  = "terraform"
 }
+
+# Google OAuth configuration
+google_client_id     = "value"
+google_client_secret = "value"
