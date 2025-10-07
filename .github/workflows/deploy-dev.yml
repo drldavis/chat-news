@@ -125,8 +125,8 @@ jobs:
         uses: google-github-actions/get-secretmanager-secrets@v1
         with:
           secrets: |
-            db-username:DB_USERNAME
-            db-password:DB_PASSWORD
+            DB_USERNAME:projects/${{ env.PROJECT_ID }}/secrets/db-username/versions/latest
+            DB_PASSWORD:projects/${{ env.PROJECT_ID }}/secrets/db-password/versions/latest
 
       - name: Docker Auth
         uses: 'docker/login-action@v3'
