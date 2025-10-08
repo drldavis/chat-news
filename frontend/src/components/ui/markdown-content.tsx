@@ -57,8 +57,7 @@ export function MarkdownContent({ content, className }: MarkdownContentProps) {
                   customStyle={{
                     margin: '0',
                     padding: '12px',
-                    background: 'rgba(0, 0, 0, 0.8)',
-                    border: '1px solid var(--border)',
+                    background: 'rgba(0, 0, 0, 0.7)',
                   } as any}
                 >
                   {String(children).replace(/\n$/, '')}
@@ -66,7 +65,7 @@ export function MarkdownContent({ content, className }: MarkdownContentProps) {
               </div>
             ) : (
               <code
-                className="bg-black/20 border border-border px-1.5 py-0.5 rounded text-xs font-mono"
+                className="bg-black/20 px-1.5 py-0.5 rounded text-xs font-mono"
                 {...props}
               >
                 {children}
