@@ -159,7 +159,7 @@ export function FeedContainer() {
 
     return (
       <>
-        <div className="grid gap-4 md:gap-6 mb-8">
+        <div className="grid grid-cols-1 gap-4 md:gap-6 mb-8">
           {data.articles.map((article) => (
             <ArticleCard key={article.id} article={article} />
           ))}
