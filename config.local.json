@@ -10,6 +10,6 @@
   "db_name": "chatnews",
   "db_username_secret": "db-username",
   "db_password_secret": "db-password",
-  "gcp_project_id": "chat-news-466102",
+  "gcp_project_id": "chat-news-dev-473721",
   "openai_api_key_secret": "openai-api-key"
 }
