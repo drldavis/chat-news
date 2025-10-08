@@ -6,6 +6,7 @@
     "http://localhost:3000",
     "http://localhost:8080"
   ],
+  "disable_signup": false,
   "db_host": "localhost:5432",
   "db_name": "chatnews",
   "db_username_secret": "db-username",

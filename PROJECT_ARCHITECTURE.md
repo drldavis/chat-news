@@ -273,6 +273,7 @@ FROM alpine:latest
 - **Environment-aware**: Different configs for dev/prod
 - **Secret separation**: Never commit secrets to git
 - **Validation**: Config validation on startup
+- **Signup toggle**: Set `disable_signup` to `true` to block automatic user creation; middleware rejects requests for unknown users.
 
 ### Security
 - **Authentication**: Firebase ID token validation

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"math"
 
@@ -8,47 +9,65 @@ import (
 	"github.com/drldavis/chat-news/types"
 )
 
+var ErrSignupDisabled = errors.New("user signup disabled")
+
 type UserService struct {
-	userStore *store.UserStore
+	userStore      *store.UserStore
+	signupDisabled bool
 }
 
-func NewUserService(userStore *store.UserStore) *UserService {
+func NewUserService(userStore *store.UserStore, signupDisabled bool) *UserService {
 	return &UserService{
-		userStore: userStore,
+		userStore:      userStore,
+		signupDisabled: signupDisabled,
 	}
 }
 
-func (s *UserService) GetOrCreateUser(firebaseUserID, email string) (*types.User, error) {
-	// Try to get existing user
+func (s *UserService) GetUserByFirebaseID(firebaseUserID string) (*types.User, error) {
 	user, err := s.userStore.GetUserByFirebaseID(firebaseUserID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user: %w", err)
 	}
-	
-	// If user exists, return it
-	if user != nil {
-		return user, nil
+
+	return user, nil
+}
+
+func (s *UserService) CreateUser(firebaseUserID, email string) (*types.User, error) {
+	if s.signupDisabled {
+		return nil, ErrSignupDisabled
 	}
-	
-	// Create new user
+
 	createReq := &types.CreateUserRequest{
 		FirebaseUserID: firebaseUserID,
 		Email:          email,
 	}
-	
+
 	newUser, err := s.userStore.CreateUser(createReq)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create user: %w", err)
 	}
-	
+
 	return newUser, nil
+}
+
+func (s *UserService) GetOrCreateUser(firebaseUserID, email string) (*types.User, error) {
+	user, err := s.GetUserByFirebaseID(firebaseUserID)
+	if err != nil {
+		return nil, err
+	}
+
+	if user != nil {
+		return user, nil
+	}
+
+	return s.CreateUser(firebaseUserID, email)
 }
 
 func (s *UserService) UpdatePreferences(userID string, preferences types.Vector) error {
 	if len(preferences) != 1536 {
 		return fmt.Errorf("preferences vector must be 1536 dimensions, got %d", len(preferences))
 	}
-	
+
 	return s.userStore.UpdatePreferences(userID, preferences)
 }
 
@@ -58,7 +77,7 @@ func (s *UserService) CompleteOnboarding(userID string, selectedTopics []string)
 	if err != nil {
 		return fmt.Errorf("failed to get topics: %w", err)
 	}
-	
+
 	// Find selected topics and average their embeddings
 	var selectedEmbeddings []types.Vector
 	topicMap := make(map[string]types.Topic)
@@ -71,26 +90,26 @@ func (s *UserService) CompleteOnboarding(userID string, selectedTopics []string)
 			selectedEmbeddings = append(selectedEmbeddings, topic.Embedding)
 		}
 	}
-	
+
 	if len(selectedEmbeddings) == 0 {
 		return fmt.Errorf("no valid topics selected")
 	}
-	
+
 	// Average the embeddings to create initial preference vector
 	preferencesVector := s.averageEmbeddings(selectedEmbeddings)
-	
+
 	// Update user preferences
 	err = s.userStore.UpdatePreferences(userID, preferencesVector)
 	if err != nil {
 		return fmt.Errorf("failed to update preferences: %w", err)
 	}
-	
+
 	// Mark onboarding complete
 	err = s.userStore.MarkOnboardingComplete(userID)
 	if err != nil {
 		return fmt.Errorf("failed to mark onboarding complete: %w", err)
 	}
-	
+
 	return nil
 }
 
@@ -104,16 +123,16 @@ func (s *UserService) UpdatePreferencesFromFeedback(userID string, articleEmbedd
 	if err != nil {
 		return fmt.Errorf("failed to get user: %w", err)
 	}
-	
+
 	if user == nil {
 		return fmt.Errorf("user not found")
 	}
-	
+
 	// If user has no preferences yet, use the article embedding as starting point
 	if len(user.PreferencesVector) == 0 {
 		return s.userStore.UpdatePreferences(user.ID, articleEmbedding)
 	}
-	
+
 	// Apply weighted moving average
 	// newPrefs = (1 - weight) * oldPrefs + weight * articleEmbedding
 	newPreferencesVector := make(types.Vector, len(user.PreferencesVector))
@@ -174,30 +193,6 @@ func (s *UserService) normalizeVector(vector types.Vector) types.Vector {
 	}
 
 	return result
-}
-
-// Auth-related methods
-func (s *UserService) SignIn(firebaseToken, email string) (*types.User, error) {
-	// TODO: Validate Firebase token with Firebase Admin SDK
-	// For now, extract user ID from token (this is mocked)
-	
-	// Get or create user in our database
-	user, err := s.GetOrCreateUser(firebaseToken, email)
-	if err != nil {
-		return nil, fmt.Errorf("failed to sign in user: %w", err)
-	}
-	
-	return user, nil
-}
-
-func (s *UserService) SignUp(firebaseToken, email string) (*types.User, error) {
-	// Create user in our database
-	user, err := s.GetOrCreateUser(firebaseToken, email)
-	if err != nil {
-		return nil, fmt.Errorf("failed to sign up user: %w", err)
-	}
-	
-	return user, nil
 }
 
 func (s *UserService) SignOut(userID string) error {
