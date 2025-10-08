@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -15,7 +16,6 @@ import (
 type contextKey string
 
 const UserIDKey contextKey = "user_id"
-
 
 type AuthMiddleware struct {
 	config      *config.Config
@@ -100,7 +100,7 @@ func (am *AuthMiddleware) validateFirebaseToken(token string) (string, string, e
 	// Verify the Firebase ID token
 	decodedToken, err := am.authClient.VerifyIDToken(ctx, token)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("failed to verify ID token: %w", err)
 	}
 
 	// Extract email from Firebase token claims
@@ -112,13 +112,12 @@ func (am *AuthMiddleware) validateFirebaseToken(token string) (string, string, e
 	return decodedToken.UID, email, nil
 }
 
-
 // SoftAuth middleware that allows no auth OR valid auth, but returns 401 for invalid/expired tokens
 // This is different from OptionalAuth which never returns auth errors
 func (am *AuthMiddleware) SoftAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authHeader := r.Header.Get("Authorization")
-		
+
 		// If no auth header, proceed without user context (same as OptionalAuth)
 		if authHeader == "" {
 			slog.Info("Request without authorization header",

@@ -138,6 +138,6 @@ output "ingestion_schedule" {
 
 output "frontend_config_updated" {
   description = "Indicates that frontend configuration has been updated"
-  value       = "Frontend configuration updated in frontend-nextjs/.env.local for ${var.environment} environment"
+  value       = "Frontend configuration updated for ${var.environment} environment"
   depends_on  = [null_resource.update_frontend_config]
 }
