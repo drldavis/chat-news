@@ -206,7 +206,9 @@ func main() {
 
 	// Initialize handlers
 	healthHandler := handler.NewHealthHandler(healthService)
-	authHandler := handler.NewAuthHandler(userService)
+	// Disable public sign-ups in the hosted dev environment
+	allowSignUp := !(cfg.Environment == "dev" && !cfg.Local)
+	authHandler := handler.NewAuthHandler(userService, allowSignUp)
 	userHandler := handler.NewUserHandler(userService)
 	// Construct scheduler service account email from project and environment
 	// Format: chatnews-scheduler-{environment}@{project-id}.iam.gserviceaccount.com

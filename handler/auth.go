@@ -11,11 +11,13 @@ import (
 
 type AuthHandler struct {
 	userService *service.UserService
+	allowSignUp bool
 }
 
-func NewAuthHandler(userService *service.UserService) *AuthHandler {
+func NewAuthHandler(userService *service.UserService, allowSignUp bool) *AuthHandler {
 	return &AuthHandler{
 		userService: userService,
+		allowSignUp: allowSignUp,
 	}
 }
 
@@ -44,6 +46,11 @@ func (h *AuthHandler) SignIn(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) SignUp(w http.ResponseWriter, r *http.Request) {
+	if !h.allowSignUp {
+		http.Error(w, "Sign ups are disabled in this environment", http.StatusForbidden)
+		return
+	}
+
 	var req struct {
 		FirebaseToken string `json:"firebase_token"`
 		Email         string `json:"email"`
@@ -123,7 +130,7 @@ func (h *AuthHandler) SetupRoutes(mux *http.ServeMux, authMiddleware *middleware
 	mux.HandleFunc("/auth/signin", h.SignIn)
 	mux.HandleFunc("/auth/signup", h.SignUp)
 	mux.HandleFunc("/auth/signout", h.SignOut)
-	
+
 	// Protected auth endpoints
 	mux.Handle("/auth/me", authMiddleware.RequireAuth(http.HandlerFunc(h.GetMe)))
 	mux.Handle("/auth/preferences", authMiddleware.RequireAuth(http.HandlerFunc(h.UpdatePreferences)))

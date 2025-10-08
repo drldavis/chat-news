@@ -35,6 +35,7 @@ export function LoginForm() {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const isSignUpDisabled = import.meta.env.VITE_SIGNUP_DISABLED === 'true';
 
   const resetError = () => {
     if (error) {
@@ -146,6 +147,11 @@ export function LoginForm() {
     const formEmail = (formData.get('email') as string | null)?.trim() ?? '';
     const formPassword = (formData.get('new-password') as string | null)?.trim() ?? '';
 
+    if (isSignUpDisabled) {
+      setError('Account creation is disabled in this environment');
+      return;
+    }
+
     if (!formEmail || !formPassword) return;
 
     setEmail(formEmail);
@@ -212,11 +218,11 @@ export function LoginForm() {
 
           {/* Email Auth Tabs */}
           <Tabs defaultValue="signin" className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
+            <TabsList className={`grid w-full ${isSignUpDisabled ? 'grid-cols-1' : 'grid-cols-2'}`}>
               <TabsTrigger value="signin">Sign In</TabsTrigger>
-              <TabsTrigger value="signup">Sign Up</TabsTrigger>
+              {!isSignUpDisabled && <TabsTrigger value="signup">Sign Up</TabsTrigger>}
             </TabsList>
-            
+
             <TabsContent value="signin">
               <form onSubmit={handleEmailSignIn} className="space-y-3" data-auth="signin">
                 <Input
@@ -257,68 +263,76 @@ export function LoginForm() {
               </form>
             </TabsContent>
             
-            <TabsContent value="signup">
-              <form onSubmit={handleEmailSignUp} className="space-y-3" data-auth="signup">
-                <Input
-                  id="signup-email"
-                  name="email"
-                  type="email"
-                  placeholder="Email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    resetError();
-                  }}
-                  required
-                  disabled={isLoading}
-                  autoComplete="email"
-                />
-                <Input
-                  id="signup-password"
-                  name="new-password"
-                  type="password"
-                  placeholder="Password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    resetError();
-                  }}
-                  required
-                  minLength={8}
-                  disabled={isLoading}
-                  autoComplete="new-password"
-                />
-                <div className="rounded-md border bg-muted/40 p-3 text-sm">
-                  <p className="mb-2 font-medium text-foreground">Password requirements</p>
-                  <ul className="space-y-1">
-                    {passwordRequirements.map((requirement) => (
-                      <li
-                        key={requirement.label}
-                        className={
-                          requirement.isMet
-                            ? 'text-emerald-600'
-                            : 'text-muted-foreground'
-                        }
-                      >
-                        {requirement.label}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <Button
-                  type="submit"
-                  className="w-full"
-                  disabled={
-                    isLoading ||
-                    !email.trim() ||
-                    !isPasswordValid
-                  }
-                >
-                  {isLoading ? 'Creating Account...' : 'Create Account'}
-                </Button>
-              </form>
-            </TabsContent>
+            {!isSignUpDisabled && (
+              <TabsContent value="signup">
+                <form onSubmit={handleEmailSignUp} className="space-y-3" data-auth="signup">
+                  <Input
+                    id="signup-email"
+                    name="email"
+                    type="email"
+                    placeholder="Email"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      resetError();
+                    }}
+                    required
+                    disabled={isLoading}
+                    autoComplete="email"
+                  />
+                  <Input
+                    id="signup-password"
+                    name="new-password"
+                    type="password"
+                    placeholder="Password"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      resetError();
+                    }}
+                    required
+                    minLength={8}
+                    disabled={isLoading}
+                    autoComplete="new-password"
+                  />
+                  <div className="rounded-md border bg-muted/40 p-3 text-sm">
+                    <p className="mb-2 font-medium text-foreground">Password requirements</p>
+                    <ul className="space-y-1">
+                      {passwordRequirements.map((requirement) => (
+                        <li
+                          key={requirement.label}
+                          className={
+                            requirement.isMet
+                              ? 'text-emerald-600'
+                              : 'text-muted-foreground'
+                          }
+                        >
+                          {requirement.label}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <Button
+                    type="submit"
+                    className="w-full"
+                    disabled={
+                      isLoading ||
+                      !email.trim() ||
+                      !isPasswordValid
+                    }
+                  >
+                    {isLoading ? 'Creating Account...' : 'Create Account'}
+                  </Button>
+                </form>
+              </TabsContent>
+            )}
           </Tabs>
+
+          {isSignUpDisabled && (
+            <div className="rounded-md border border-dashed bg-muted/40 p-3 text-sm text-muted-foreground">
+              New account creation is disabled in this environment.
+            </div>
+          )}
 
           {error && (
             <div className="mt-4 text-sm text-destructive text-center">

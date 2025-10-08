@@ -145,6 +145,10 @@ type Config struct {
 - **Production**: Google Secret Manager integration
 - **Pattern**: `*_secret` suffix for secret names, actual values loaded at runtime (Firebase issues end-user JWTs, so the backend no longer maintains its own signing key)
 
+### Authentication Controls
+- **Dev environment sign-up gate**: When `config.Environment == "dev"` and `config.Local` is `false`, the API rejects `/auth/signup` requests with HTTP 403 to keep the hosted dev stack private.
+- **Front-end toggle**: The Vite build reads `VITE_SIGNUP_DISABLED` (set to `true` in `frontend/.env.dev`) to hide the sign-up UI and surface a notice when account creation is unavailable. Local development keeps the flag `false` so contributors can continue creating test accounts.
+
 ## Database Management
 
 ### Migration Strategy
