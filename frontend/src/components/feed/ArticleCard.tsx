@@ -67,7 +67,7 @@ export function ArticleCard({ article, showChatButton = true, showShareButton = 
   return (
     <Card
       className={cn(
-        "article-card cursor-pointer",
+        "article-card cursor-pointer w-full max-w-full overflow-hidden",
         fullHeight && "h-full flex flex-col",
         enableHoverEffects && [
           "article-card-hover",
@@ -79,7 +79,7 @@ export function ArticleCard({ article, showChatButton = true, showShareButton = 
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0">
-            <h3 className="text-lg font-semibold leading-6 text-foreground hover:text-primary transition-colors">
+            <h3 className="text-lg font-semibold leading-6 text-foreground hover:text-primary transition-colors break-words">
               {article.title}
             </h3>
           </div>
@@ -111,7 +111,7 @@ export function ArticleCard({ article, showChatButton = true, showShareButton = 
       </CardHeader>
 
       {(!compact || isExpanded) && <CardContent className={cn("pt-0", fullHeight && "flex flex-col flex-1")}>
-        <p className={cn("text-muted-foreground leading-relaxed", fullHeight ? "mb-auto" : "mb-4")}>
+        <p className={cn("text-muted-foreground leading-relaxed break-words", fullHeight ? "mb-auto" : "mb-4")}>
           {article.summary || 'No summary available.'}
         </p>
 
