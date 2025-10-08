@@ -177,7 +177,7 @@ func main() {
 
 	// Initialize services
 	healthService := service.NewHealthService()
-	userService := service.NewUserService(userStore)
+	userService := service.NewUserService(userStore, cfg.DisableSignup)
 	articleService := service.NewArticleService(articleStore, userStore, hackerNewsClient, openaiClient, contentExtractor)
 	chatService := service.NewChatService(chatStore, articleStore, openaiClient, cfg.Local)
 

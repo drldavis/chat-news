@@ -12,6 +12,7 @@ type Config struct {
 	Local          bool     `json:"local"`
 	Environment    string   `json:"environment"`
 	AllowedOrigins []string `json:"allowed_origins"`
+	DisableSignup  bool     `json:"disable_signup"`
 
 	// Database
 	DBHost               string `json:"db_host"`

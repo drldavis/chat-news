@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -66,21 +67,63 @@ func (am *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 			return
 		}
 
-		// Get or create the user in our database
-		user, err := am.userService.GetOrCreateUser(firebaseUserID, email)
+		user, err := am.userService.GetUserByFirebaseID(firebaseUserID)
 		if err != nil {
-			slog.Error("Failed to get or create user",
+			slog.Error("Failed to load user",
 				"firebase_user_id", firebaseUserID,
 				"email", email,
 				"method", r.Method,
 				"path", r.URL.Path,
 				"remote_addr", r.RemoteAddr,
 				"error", err)
-			http.Error(w, "Failed to get or create user", http.StatusInternalServerError)
+			http.Error(w, "Failed to load user", http.StatusInternalServerError)
 			return
 		}
 
-		// Log successful authentication
+		if user == nil {
+			if am.config != nil && am.config.DisableSignup {
+				slog.Warn("User not found and signups disabled",
+					"firebase_user_id", firebaseUserID,
+					"email", email,
+					"method", r.Method,
+					"path", r.URL.Path,
+					"remote_addr", r.RemoteAddr)
+				http.Error(w, "User signup disabled", http.StatusForbidden)
+				return
+			}
+
+			user, err = am.userService.CreateUser(firebaseUserID, email)
+			if err != nil {
+				if errors.Is(err, service.ErrSignupDisabled) {
+					slog.Warn("User creation blocked by signup configuration",
+						"firebase_user_id", firebaseUserID,
+						"email", email,
+						"method", r.Method,
+						"path", r.URL.Path,
+						"remote_addr", r.RemoteAddr)
+					http.Error(w, "User signup disabled", http.StatusForbidden)
+					return
+				}
+
+				slog.Error("Failed to create user",
+					"firebase_user_id", firebaseUserID,
+					"email", email,
+					"method", r.Method,
+					"path", r.URL.Path,
+					"remote_addr", r.RemoteAddr,
+					"error", err)
+				http.Error(w, "Failed to create user", http.StatusInternalServerError)
+				return
+			}
+
+			slog.Info("Created new user from Firebase token",
+				"user_id", user.ID,
+				"firebase_user_id", firebaseUserID,
+				"email", email,
+				"method", r.Method,
+				"path", r.URL.Path)
+		}
+
 		slog.Info("User authenticated successfully",
 			"user_id", user.ID,
 			"firebase_user_id", firebaseUserID,
@@ -88,7 +131,6 @@ func (am *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 			"method", r.Method,
 			"path", r.URL.Path)
 
-		// Store our database user ID in context
 		ctx := context.WithValue(r.Context(), UserIDKey, user.ID)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -110,73 +152,6 @@ func (am *AuthMiddleware) validateFirebaseToken(token string) (string, string, e
 	}
 
 	return decodedToken.UID, email, nil
-}
-
-// SoftAuth middleware that allows no auth OR valid auth, but returns 401 for invalid/expired tokens
-// This is different from OptionalAuth which never returns auth errors
-func (am *AuthMiddleware) SoftAuth(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		authHeader := r.Header.Get("Authorization")
-
-		// If no auth header, proceed without user context (same as OptionalAuth)
-		if authHeader == "" {
-			slog.Info("Request without authorization header",
-				"method", r.Method,
-				"path", r.URL.Path,
-				"remote_addr", r.RemoteAddr)
-			next.ServeHTTP(w, r)
-			return
-		}
-
-		// If auth header malformed, return 401 (different from OptionalAuth)
-		if !strings.HasPrefix(authHeader, "Bearer ") {
-			slog.Warn("Request with invalid authorization header format",
-				"method", r.Method,
-				"path", r.URL.Path,
-				"remote_addr", r.RemoteAddr)
-			http.Error(w, "Invalid authorization header format", http.StatusUnauthorized)
-			return
-		}
-
-		token := strings.TrimPrefix(authHeader, "Bearer ")
-
-		firebaseUserID, email, err := am.validateFirebaseToken(token)
-		if err != nil {
-			slog.Warn("Request with invalid Firebase token",
-				"method", r.Method,
-				"path", r.URL.Path,
-				"remote_addr", r.RemoteAddr,
-				"error", err)
-			http.Error(w, "Invalid or expired token", http.StatusUnauthorized)
-			return
-		}
-
-		// Get or create the user in our database
-		user, err := am.userService.GetOrCreateUser(firebaseUserID, email)
-		if err != nil {
-			slog.Error("Failed to get or create user",
-				"firebase_user_id", firebaseUserID,
-				"email", email,
-				"method", r.Method,
-				"path", r.URL.Path,
-				"remote_addr", r.RemoteAddr,
-				"error", err)
-			http.Error(w, "Failed to get or create user", http.StatusInternalServerError)
-			return
-		}
-
-		// Log successful authentication
-		slog.Info("User authenticated successfully",
-			"user_id", user.ID,
-			"firebase_user_id", firebaseUserID,
-			"email", email,
-			"method", r.Method,
-			"path", r.URL.Path)
-
-		// Store our database user ID in context
-		ctx := context.WithValue(r.Context(), UserIDKey, user.ID)
-		next.ServeHTTP(w, r.WithContext(ctx))
-	})
 }
 
 func GetUserIDFromContext(ctx context.Context) (string, bool) {

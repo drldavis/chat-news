@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -145,6 +146,15 @@ func (h *ChatHandler) handleAuthentication(conn *websocket.Conn, articleID strin
 	// Get or create user in database
 	user, err := h.userService.GetOrCreateUser(decodedToken.UID, email)
 	if err != nil {
+		if errors.Is(err, service.ErrSignupDisabled) {
+			slog.Warn("User creation blocked by signup configuration in chat",
+				"firebase_user_id", decodedToken.UID,
+				"email", email,
+				"article_id", articleID)
+			h.sendError(conn, "SIGNUP_DISABLED", "User signup disabled")
+			return
+		}
+
 		slog.Error("Failed to get or create user for WebSocket",
 			"firebase_user_id", decodedToken.UID,
 			"email", email,
