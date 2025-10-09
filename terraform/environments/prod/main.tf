@@ -71,6 +71,7 @@ module "app" {
 
   # Domain configuration
   domain_name                 = var.domain_name
+  manage_custom_domain        = false
   firebase_authorized_domains = var.firebase_authorized_domains
 
   # Cloud Scheduler configuration

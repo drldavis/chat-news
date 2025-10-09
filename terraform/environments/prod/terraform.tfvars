@@ -17,3 +17,7 @@ labels = {
   environment = "production"
   managed-by  = "terraform"
 }
+
+# Google OAuth configuration
+google_client_id     = "998911278481-r3ncni2utqnr6n99n8h4pfcqjibs72v8.apps.googleusercontent.com"
+google_client_secret = "REMOVED_OAUTH_CLIENT_SECRET"
