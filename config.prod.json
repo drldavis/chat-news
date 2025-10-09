@@ -1,0 +1,16 @@
+{
+  "port": "8080",
+  "environment": "prod",
+  "allowed_origins": [
+    "https://mychatnews.com"
+  ],
+  "db_host": "",
+  "db_instance_connection": "chat-news-466102:us-central1:chatnews-prod",
+  "db_name": "chatnews",
+  "db_username_secret": "db-username",
+  "db_password_secret": "db-password",
+  "gcp_project_id": "chat-news-466102",
+  "openai_api_key_secret": "openai-api-key",
+  "local": false,
+  "disable_signup": false
+}
