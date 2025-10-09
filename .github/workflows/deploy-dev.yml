@@ -161,6 +161,7 @@ jobs:
           cache-to: type=gha,mode=max
           build-args: |
             BUILDKIT_INLINE_CACHE=1
+            CONFIG_FILE=config.dev.json
 
       - name: Install migrate CLI
         run: |

@@ -27,11 +27,13 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM ubuntu:noble
 WORKDIR /root/
 
+ARG CONFIG_FILE=config.dev.json
+
 # Copy the playwright CLI and app binary
 COPY --from=builder /go/bin/playwright /app/main ./
 
 # Copy static assets
-COPY config.dev.json ./
+COPY ${CONFIG_FILE} ./config.json
 COPY frontend/dist ./frontend/dist
 
 # Install system dependencies first as root
@@ -50,5 +52,5 @@ RUN ./playwright install chromium
 # Expose port 8080
 EXPOSE 8080
 
-# Run with config flag
-CMD ["./main", "-config", "config.dev.json"]
+# Run the application with the bundled config (override using -config flag when needed)
+CMD ["./main", "-config", "config.json"]

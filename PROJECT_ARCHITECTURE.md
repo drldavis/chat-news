@@ -140,6 +140,10 @@ type Config struct {
 }
 ```
 
+### Runtime Configuration Selection
+- The container image bundles a single `config.json`, copied from either `config.dev.json` or `config.prod.json` via the `CONFIG_FILE` Docker build argument (defaults to dev).
+- The binary accepts `-config <path>`; locally it defaults to `config.dev.json`, while the container executes `./main -config config.json` so deployments stay explicit without relying on environment variables.
+
 ### Secret Management
 - **Development**: Secrets in config files
 - **Production**: Google Secret Manager integration
