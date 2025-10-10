@@ -53,6 +53,20 @@ locals {
     "iamcredentials.googleapis.com",
     "sts.googleapis.com"
   ]
+
+  cloud_run_apex_ipv4 = [
+    "216.239.32.21",
+    "216.239.34.21",
+    "216.239.36.21",
+    "216.239.38.21"
+  ]
+
+  cloud_run_apex_ipv6 = [
+    "2001:4860:4802:32::15",
+    "2001:4860:4802:34::15",
+    "2001:4860:4802:36::15",
+    "2001:4860:4802:38::15"
+  ]
 }
 
 resource "google_project_service" "core" {
@@ -106,14 +120,26 @@ resource "google_cloud_run_domain_mapping" "prod" {
   }
 }
 
-resource "google_dns_record_set" "prod_domain" {
-  count        = var.prod_domain_name != "" && can(regex("^[^.]+\\.mychatnews\\.com$", var.prod_domain_name)) ? 1 : 0
+resource "google_dns_record_set" "prod_domain_apex_a" {
+  count        = var.prod_domain_name != "" ? 1 : 0
   name         = "${var.prod_domain_name}."
   managed_zone = "mychatnews-com"
   project      = var.project_id
   ttl          = 300
-  type         = "CNAME"
-  rrdatas      = ["ghs.googlehosted.com."]
+  type         = "A"
+  rrdatas      = local.cloud_run_apex_ipv4
+
+  depends_on = [google_cloud_run_domain_mapping.prod]
+}
+
+resource "google_dns_record_set" "prod_domain_apex_aaaa" {
+  count        = var.prod_domain_name != "" ? 1 : 0
+  name         = "${var.prod_domain_name}."
+  managed_zone = "mychatnews-com"
+  project      = var.project_id
+  ttl          = 300
+  type         = "AAAA"
+  rrdatas      = local.cloud_run_apex_ipv6
 
   depends_on = [google_cloud_run_domain_mapping.prod]
 }
