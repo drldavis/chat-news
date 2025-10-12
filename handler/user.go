@@ -37,10 +37,22 @@ func (h *UserHandler) GetCurrentUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Return simple response with user ID (middleware already validated the user exists)
+	user, err := h.userService.GetUserByID(userID)
+	if err != nil {
+		slog.Error("Failed to load user metadata",
+			"user_id", userID,
+			"error", err)
+		http.Error(w, "Failed to load user", http.StatusInternalServerError)
+		return
+	}
+
+	if user == nil {
+		http.Error(w, "User not found", http.StatusNotFound)
+		return
+	}
+
 	response := map[string]any{
-		"user_id": userID,
-		"message": "User authenticated successfully",
+		"user": user,
 	}
 
 	w.Header().Set("Content-Type", "application/json")

@@ -32,6 +32,15 @@ func (s *UserService) GetUserByFirebaseID(firebaseUserID string) (*types.User, e
 	return user, nil
 }
 
+func (s *UserService) GetUserByID(userID string) (*types.User, error) {
+	user, err := s.userStore.GetByID(userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get user: %w", err)
+	}
+
+	return user, nil
+}
+
 func (s *UserService) CreateUser(firebaseUserID, email string) (*types.User, error) {
 	if s.signupDisabled {
 		return nil, ErrSignupDisabled
