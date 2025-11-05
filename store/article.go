@@ -17,7 +17,6 @@ func NewArticleStore(db *sqlx.DB) *ArticleStore {
 	return &ArticleStore{db: db}
 }
 
-
 // GetByID gets an article by its internal ID
 func (s *ArticleStore) GetByID(id string) (*types.Article, error) {
 	var article types.Article
@@ -147,20 +146,45 @@ func (s *ArticleStore) GetSimilarArticles(userVector types.Vector, limit, offset
 		return nil, 0, fmt.Errorf("failed to count articles: %w", err)
 	}
 
-	// Get similar articles using composite ranking (similarity + quality + freshness)
+	// Get similar articles using normalized composite ranking dampened by freshness
 	query := `
-		SELECT id, external_id, title, url, content, summary, analysis, score, author,
-		       published_at, created_at, updated_at, content_vector, analysis_vector,
-		       (
-		         -- Similarity components (invert distance: lower distance = higher score)
-		         (2.0 - (content_vector <=> $1::vector)) * 0.4 +
-		         (2.0 - (analysis_vector <=> $1::vector)) * 0.3 +
-		         -- Quality component (normalize by max score in dataset)
-		         (score / (SELECT MAX(score) FROM articles)::float) * 0.2 +
-		         -- Freshness component (time decay)
-		         EXP(-EXTRACT(EPOCH FROM (NOW() - published_at)) / 3600 / 48) * 0.1
-		       ) AS personalized_score
-		FROM articles
+		WITH stats AS (
+			SELECT
+				PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY score) AS p95_score
+			FROM articles
+		),
+		article_scores AS (
+			SELECT
+				a.id,
+				a.external_id,
+				a.title,
+				a.url,
+				a.content,
+				a.summary,
+				a.analysis,
+				a.score,
+				a.author,
+				a.published_at,
+				a.created_at,
+				a.updated_at,
+				a.content_vector,
+				a.analysis_vector,
+				LEAST((2.0 - (a.content_vector <=> $1::vector)) / 2.0, 1.0) AS content_sim,
+				LEAST((2.0 - (a.analysis_vector <=> $1::vector)) / 2.0, 1.0) AS analysis_sim,
+				COALESCE(a.score / NULLIF(s.p95_score, 0), 0) AS quality_raw,
+				EXP(-EXTRACT(EPOCH FROM (NOW() - a.published_at)) / 3600 / 48) AS freshness_raw
+			FROM articles a
+			CROSS JOIN stats s
+		)
+		SELECT
+			id, external_id, title, url, content, summary, analysis, score, author,
+			published_at, created_at, updated_at, content_vector, analysis_vector,
+			(
+				(0.45 * content_sim) +
+				(0.35 * analysis_sim) +
+				(0.20 * LEAST(quality_raw, 1.0))
+			) * freshness_raw AS personalized_score
+		FROM article_scores
 		ORDER BY personalized_score DESC
 		LIMIT $2 OFFSET $3
 	`
