@@ -12,5 +12,27 @@
   "gcp_project_id": "chat-news-466102",
   "openai_api_key_secret": "openai-api-key",
   "local": false,
-  "disable_signup": false
+  "disable_signup": false,
+  "stripe": {
+    "secret_name": "secret/stripe/prod",
+    "secret_key": "",
+    "publishable_key": "",
+    "webhook_signing_secret": "",
+    "price_ids": {
+      "free": "STRIPE_PRICE_FREE_PROD",
+      "paid": "STRIPE_PRICE_PAID_PROD"
+    },
+    "usage_caps": {
+      "free": {
+        "unlimited_feed": true,
+        "articles_per_day": 1,
+        "chat_requests_per_day": 20
+      },
+      "paid": {
+        "unlimited_feed": true,
+        "articles_per_day": 20,
+        "chat_requests_per_day": 100
+      }
+    }
+  }
 }

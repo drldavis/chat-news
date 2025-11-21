@@ -122,23 +122,45 @@ project-root/
 ```go
 type Config struct {
     // Server
-    Port  string `json:"port"`
-    
+    Port           string   `json:"port"`
+    Local          bool     `json:"local"`
+    Environment    string   `json:"environment"`
+    AllowedOrigins []string `json:"allowed_origins"`
+    DisableSignup  bool     `json:"disable_signup"`
+
     // Database
-    DBHost           string `json:"db_host"`
-    DBName           string `json:"db_name"`
-    DBUsernameSecret string `json:"db_username_secret"`
-    DBPasswordSecret string `json:"db_password_secret"`
-    
+    DBHost               string `json:"db_host"`
+    DBInstanceConnection string `json:"db_instance_connection"`
+    DBName               string `json:"db_name"`
+    DBUsernameSecret     string `json:"db_username_secret"`
+    DBPasswordSecret     string `json:"db_password_secret"`
+
+    // GCP/Firebase
+    GCPProjectID string `json:"gcp_project_id"`
+
     // External APIs
-    OpenAIAPIKeySecret string `json:"openai_api_key_secret"`
-    
-    // Authentication
-    GCPProjectID             string `json:"gcp_project_id"`
-    FirebaseAPIKeySecret     string `json:"firebase_api_key_secret"`
-    FirebaseAuthDomainSecret string `json:"firebase_auth_domain_secret"`
+    OpenAIAPIKeySecret string       `json:"openai_api_key_secret"`
+    Stripe             StripeConfig `json:"stripe"`
+}
+
+type StripeConfig struct {
+    SecretName           string                     `json:"secret_name"`
+    SecretKey            string                     `json:"secret_key"`
+    PublishableKey       string                     `json:"publishable_key"`
+    WebhookSigningSecret string                     `json:"webhook_signing_secret"`
+    PriceIDs             map[string]string          `json:"price_ids"`
+    UsageCaps            map[string]StripeUsageCaps `json:"usage_caps"`
+}
+
+type StripeUsageCaps struct {
+    UnlimitedFeed      bool `json:"unlimited_feed"`
+    ArticlesPerDay     int  `json:"articles_per_day"`
+    ChatRequestsPerDay int  `json:"chat_requests_per_day"`
 }
 ```
+
+- `price_ids` map subscription tiers (`free`, `paid`) to Stripe Price identifiers. Placeholder values such as `STRIPE_PRICE_FREE_DEV` keep the config deployable until real IDs are issued.
+- `usage_caps` capture the daily allowances for each tier. Both environments currently share the same limits (free: 1 article/20 chats, paid: 20 articles/100 chats) with unlimited feed browsing.
 
 ### Runtime Configuration Selection
 - The container image bundles a single `config.json`, copied from either `config.dev.json` or `config.prod.json` via the `CONFIG_FILE` Docker build argument (defaults to dev).
@@ -148,6 +170,7 @@ type Config struct {
 - **Development**: Secrets in config files
 - **Production**: Google Secret Manager integration
 - **Pattern**: `*_secret` suffix for secret names, actual values loaded at runtime (Firebase issues end-user JWTs, so the backend no longer maintains its own signing key)
+- **Stripe credentials**: Cloud environments load a JSON secret from Secret Manager (`secret/stripe/dev` or `secret/stripe/prod`) with the shape `{ "secret_key": "sk_live...", "publishable_key": "pk_live...", "webhook_signing_secret": "whsec..." }`. Local development keeps test-mode keys in `config.local.json` so the service can start without Secret Manager access.
 
 ## Database Management
 

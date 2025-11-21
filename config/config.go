@@ -26,6 +26,24 @@ type Config struct {
 
 	// External APIs
 	OpenAIAPIKeySecret string `json:"openai_api_key_secret"`
+
+	// Stripe
+	Stripe StripeConfig `json:"stripe"`
+}
+
+type StripeConfig struct {
+	SecretName           string                     `json:"secret_name"`
+	SecretKey            string                     `json:"secret_key"`
+	PublishableKey       string                     `json:"publishable_key"`
+	WebhookSigningSecret string                     `json:"webhook_signing_secret"`
+	PriceIDs             map[string]string          `json:"price_ids"`
+	UsageCaps            map[string]StripeUsageCaps `json:"usage_caps"`
+}
+
+type StripeUsageCaps struct {
+	UnlimitedFeed      bool `json:"unlimited_feed"`
+	ArticlesPerDay     int  `json:"articles_per_day"`
+	ChatRequestsPerDay int  `json:"chat_requests_per_day"`
 }
 
 func Load(configPath string) (*Config, error) {
@@ -79,6 +97,54 @@ func (c *Config) Validate() error {
 	if c.GCPProjectID == "" {
 		return fmt.Errorf("gcp_project_id is required")
 	}
+	if err := c.validateStripe(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c *Config) validateStripe() error {
+	if c.Stripe.PriceIDs == nil {
+		return fmt.Errorf("stripe.price_ids must be configured")
+	}
+	for _, tier := range []string{"free", "paid"} {
+		if _, ok := c.Stripe.PriceIDs[tier]; !ok {
+			return fmt.Errorf("stripe.price_ids must include %s tier", tier)
+		}
+	}
+
+	if c.Stripe.UsageCaps == nil {
+		return fmt.Errorf("stripe.usage_caps must be configured")
+	}
+	for _, tier := range []string{"free", "paid"} {
+		caps, ok := c.Stripe.UsageCaps[tier]
+		if !ok {
+			return fmt.Errorf("stripe.usage_caps must include %s tier", tier)
+		}
+		if caps.ArticlesPerDay <= 0 {
+			return fmt.Errorf("stripe.usage_caps.%s.articles_per_day must be greater than 0", tier)
+		}
+		if caps.ChatRequestsPerDay <= 0 {
+			return fmt.Errorf("stripe.usage_caps.%s.chat_requests_per_day must be greater than 0", tier)
+		}
+	}
+
+	if c.Local {
+		if c.Stripe.SecretKey == "" {
+			return fmt.Errorf("stripe.secret_key is required when running locally")
+		}
+		if c.Stripe.PublishableKey == "" {
+			return fmt.Errorf("stripe.publishable_key is required when running locally")
+		}
+		if c.Stripe.WebhookSigningSecret == "" {
+			return fmt.Errorf("stripe.webhook_signing_secret is required when running locally")
+		}
+	} else {
+		if c.Stripe.SecretName == "" {
+			return fmt.Errorf("stripe.secret_name is required when running in cloud environments")
+		}
+	}
+
 	return nil
 }
 
