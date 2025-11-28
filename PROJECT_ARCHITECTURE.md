@@ -170,7 +170,7 @@ type StripeUsageCaps struct {
 - **Development**: Secrets in config files
 - **Production**: Google Secret Manager integration
 - **Pattern**: `*_secret` suffix for secret names, actual values loaded at runtime (Firebase issues end-user JWTs, so the backend no longer maintains its own signing key)
-- **Stripe credentials**: Cloud environments load a JSON secret from Secret Manager (`secret/stripe/dev` or `secret/stripe/prod`) with the shape `{ "secret_key": "sk_live...", "publishable_key": "pk_live...", "webhook_signing_secret": "whsec..." }`. Local development keeps test-mode keys in `config.local.json` so the service can start without Secret Manager access.
+- **Stripe credentials**: Stripe credentials live in Secret Manager as JSON secrets named `stripe-dev` and `stripe-prod` with the shape `{ "secret_key": "sk_live...", "publishable_key": "pk_live...", "webhook_signing_secret": "whsec..." }`. Local development reuses the `stripe-dev` secret instead of embedding test-mode keys, keeping the credential source consistent across environments.
 
 ## Database Management
 

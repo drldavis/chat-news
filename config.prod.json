@@ -14,7 +14,7 @@
   "local": false,
   "disable_signup": false,
   "stripe": {
-    "secret_name": "secret/stripe/prod",
+    "secret_name": "stripe-prod",
     "secret_key": "",
     "publishable_key": "",
     "webhook_signing_secret": "",

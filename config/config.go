@@ -129,19 +129,18 @@ func (c *Config) validateStripe() error {
 		}
 	}
 
-	if c.Local {
+	if c.Stripe.SecretName == "" {
+		if !c.Local {
+			return fmt.Errorf("stripe.secret_name is required when running in cloud environments")
+		}
 		if c.Stripe.SecretKey == "" {
-			return fmt.Errorf("stripe.secret_key is required when running locally")
+			return fmt.Errorf("stripe.secret_key is required when running locally without stripe.secret_name")
 		}
 		if c.Stripe.PublishableKey == "" {
-			return fmt.Errorf("stripe.publishable_key is required when running locally")
+			return fmt.Errorf("stripe.publishable_key is required when running locally without stripe.secret_name")
 		}
 		if c.Stripe.WebhookSigningSecret == "" {
-			return fmt.Errorf("stripe.webhook_signing_secret is required when running locally")
-		}
-	} else {
-		if c.Stripe.SecretName == "" {
-			return fmt.Errorf("stripe.secret_name is required when running in cloud environments")
+			return fmt.Errorf("stripe.webhook_signing_secret is required when running locally without stripe.secret_name")
 		}
 	}
 

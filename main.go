@@ -162,11 +162,7 @@ func main() {
 		panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.OpenAIAPIKeySecret, err))
 	}
 
-	if cfg.Local {
-		secrets.StripeSecretKey = cfg.Stripe.SecretKey
-		secrets.StripePublishableKey = cfg.Stripe.PublishableKey
-		secrets.StripeWebhookSigningSecret = cfg.Stripe.WebhookSigningSecret
-	} else {
+	if cfg.Stripe.SecretName != "" {
 		rawStripeSecret, err := getSecret(secretClient, cfg.GCPProjectID, cfg.Stripe.SecretName)
 		if err != nil {
 			panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.Stripe.SecretName, err))
@@ -184,6 +180,10 @@ func main() {
 		secrets.StripeSecretKey = payload.SecretKey
 		secrets.StripePublishableKey = payload.PublishableKey
 		secrets.StripeWebhookSigningSecret = payload.WebhookSigningSecret
+	} else {
+		secrets.StripeSecretKey = cfg.Stripe.SecretKey
+		secrets.StripePublishableKey = cfg.Stripe.PublishableKey
+		secrets.StripeWebhookSigningSecret = cfg.Stripe.WebhookSigningSecret
 	}
 
 	cfg.Stripe.SecretKey = secrets.StripeSecretKey

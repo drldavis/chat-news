@@ -14,7 +14,7 @@
   "local": false,
   "disable_signup": true,
   "stripe": {
-    "secret_name": "secret/stripe/dev",
+    "secret_name": "stripe-dev",
     "secret_key": "",
     "publishable_key": "",
     "webhook_signing_secret": "",

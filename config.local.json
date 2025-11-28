@@ -14,10 +14,10 @@
   "gcp_project_id": "chat-news-dev-473721",
   "openai_api_key_secret": "openai-api-key",
   "stripe": {
-    "secret_name": "",
-    "secret_key": "sk_test_local_placeholder",
-    "publishable_key": "pk_test_local_placeholder",
-    "webhook_signing_secret": "whsec_local_placeholder",
+    "secret_name": "stripe-dev",
+    "secret_key": "",
+    "publishable_key": "",
+    "webhook_signing_secret": "",
     "price_ids": {
       "free": "STRIPE_PRICE_FREE_DEV",
       "paid": "STRIPE_PRICE_PAID_DEV"

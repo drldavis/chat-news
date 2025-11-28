@@ -141,7 +141,7 @@ Each environment uses separate GCS buckets for state storage:
     "webhook_signing_secret": "whsec_value"
   }
   ```
-- Store the payload in Secret Manager at `secret/stripe/dev` for the development project and `secret/stripe/prod` for production. These placeholder names match the values wired into `config.dev.json` and `config.prod.json`.
+- Store the payload in Secret Manager at `stripe-dev` for the development project and `stripe-prod` for production. These placeholder names match the values wired into `config.dev.json` and `config.prod.json`.
 - Grant the Cloud Run and GitHub Actions service accounts `roles/secretmanager.secretAccessor` so deployments can read the Stripe configuration during startup.
 
 ## 📋 Common Commands
