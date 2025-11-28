@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"net/http"
@@ -41,9 +42,18 @@ func getSecret(client *secretmanager.Client, projectID, secretID string) (string
 }
 
 type Secrets struct {
-	DBUsername   string
-	DBPassword   string
-	OpenAIAPIKey string
+	DBUsername                 string
+	DBPassword                 string
+	OpenAIAPIKey               string
+	StripeSecretKey            string
+	StripePublishableKey       string
+	StripeWebhookSigningSecret string
+}
+
+type stripeSecretPayload struct {
+	SecretKey            string `json:"secret_key"`
+	PublishableKey       string `json:"publishable_key"`
+	WebhookSigningSecret string `json:"webhook_signing_secret"`
 }
 
 func connectDatabase(ctx context.Context, cfg *config.Config, secrets Secrets) (*sqlx.DB, func(), error) {
@@ -150,6 +160,28 @@ func main() {
 	secrets.OpenAIAPIKey, err = getSecret(secretClient, cfg.GCPProjectID, cfg.OpenAIAPIKeySecret)
 	if err != nil {
 		panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.OpenAIAPIKeySecret, err))
+	}
+
+	if cfg.Stripe.SecretName != "" {
+		rawStripeSecret, err := getSecret(secretClient, cfg.GCPProjectID, cfg.Stripe.SecretName)
+		if err != nil {
+			panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.Stripe.SecretName, err))
+		}
+
+		var payload stripeSecretPayload
+		if err := json.Unmarshal([]byte(rawStripeSecret), &payload); err != nil {
+			panic(fmt.Sprintf("Failed to parse stripe secret payload: %v", err))
+		}
+
+		if payload.SecretKey == "" || payload.PublishableKey == "" || payload.WebhookSigningSecret == "" {
+			panic("Stripe secret payload is missing required fields")
+		}
+
+		secrets.StripeSecretKey = payload.SecretKey
+		secrets.StripePublishableKey = payload.PublishableKey
+		secrets.StripeWebhookSigningSecret = payload.WebhookSigningSecret
+	} else {
+		panic("Stripe configuration requires secret_name to be set for Secret Manager lookup")
 	}
 
 	// Connect to database

@@ -12,5 +12,27 @@
   "db_username_secret": "db-username",
   "db_password_secret": "db-password",
   "gcp_project_id": "chat-news-dev-473721",
-  "openai_api_key_secret": "openai-api-key"
+  "openai_api_key_secret": "openai-api-key",
+  "stripe": {
+    "secret_name": "stripe-dev",
+    "secret_key": "",
+    "publishable_key": "",
+    "webhook_signing_secret": "",
+    "price_ids": {
+      "free": "STRIPE_PRICE_FREE_DEV",
+      "paid": "STRIPE_PRICE_PAID_DEV"
+    },
+    "usage_caps": {
+      "free": {
+        "unlimited_feed": true,
+        "articles_per_day": 1,
+        "chat_requests_per_day": 20
+      },
+      "paid": {
+        "unlimited_feed": true,
+        "articles_per_day": 20,
+        "chat_requests_per_day": 100
+      }
+    }
+  }
 }
