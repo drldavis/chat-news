@@ -181,14 +181,8 @@ func main() {
 		secrets.StripePublishableKey = payload.PublishableKey
 		secrets.StripeWebhookSigningSecret = payload.WebhookSigningSecret
 	} else {
-		secrets.StripeSecretKey = cfg.Stripe.SecretKey
-		secrets.StripePublishableKey = cfg.Stripe.PublishableKey
-		secrets.StripeWebhookSigningSecret = cfg.Stripe.WebhookSigningSecret
+		panic("Stripe configuration requires secret_name to be set for Secret Manager lookup")
 	}
-
-	cfg.Stripe.SecretKey = secrets.StripeSecretKey
-	cfg.Stripe.PublishableKey = secrets.StripePublishableKey
-	cfg.Stripe.WebhookSigningSecret = secrets.StripeWebhookSigningSecret
 
 	// Connect to database
 	db, cleanup, err := connectDatabase(ctx, cfg, secrets)

@@ -32,12 +32,9 @@ type Config struct {
 }
 
 type StripeConfig struct {
-	SecretName           string                     `json:"secret_name"`
-	SecretKey            string                     `json:"secret_key"`
-	PublishableKey       string                     `json:"publishable_key"`
-	WebhookSigningSecret string                     `json:"webhook_signing_secret"`
-	PriceIDs             map[string]string          `json:"price_ids"`
-	UsageCaps            map[string]StripeUsageCaps `json:"usage_caps"`
+	SecretName string                     `json:"secret_name"`
+	PriceIDs   map[string]string          `json:"price_ids"`
+	UsageCaps  map[string]StripeUsageCaps `json:"usage_caps"`
 }
 
 type StripeUsageCaps struct {
@@ -130,18 +127,7 @@ func (c *Config) validateStripe() error {
 	}
 
 	if c.Stripe.SecretName == "" {
-		if !c.Local {
-			return fmt.Errorf("stripe.secret_name is required when running in cloud environments")
-		}
-		if c.Stripe.SecretKey == "" {
-			return fmt.Errorf("stripe.secret_key is required when running locally without stripe.secret_name")
-		}
-		if c.Stripe.PublishableKey == "" {
-			return fmt.Errorf("stripe.publishable_key is required when running locally without stripe.secret_name")
-		}
-		if c.Stripe.WebhookSigningSecret == "" {
-			return fmt.Errorf("stripe.webhook_signing_secret is required when running locally without stripe.secret_name")
-		}
+		return fmt.Errorf("stripe.secret_name is required")
 	}
 
 	return nil
