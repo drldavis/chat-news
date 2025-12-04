@@ -1,12 +1,14 @@
-
+import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ThemeSwitcher } from '@/components/ui/theme-switcher';
+import { UpgradeModal } from '@/components/billing/UpgradeModal';
 
 export function Header() {
   const { logout, user } = useAuth();
+  const [showUpgrade, setShowUpgrade] = useState(false);
 
   const getUserDisplayName = () => {
     if (user?.displayName) return user.displayName;
@@ -36,6 +38,15 @@ export function Header() {
             >
               Refresh
             </Button>
+            {user && (
+              <Button
+                size="sm"
+                className="btn-primary"
+                onClick={() => setShowUpgrade(true)}
+              >
+                Upgrade
+              </Button>
+            )}
             
             {user ? (
               <DropdownMenu>
@@ -78,6 +89,8 @@ export function Header() {
           </div>
         </div>
       </div>
+
+      <UpgradeModal open={showUpgrade} onOpenChange={setShowUpgrade} />
     </header>
   );
 }

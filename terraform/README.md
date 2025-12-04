@@ -133,15 +133,11 @@ Each environment uses separate GCS buckets for state storage:
 
 ## 🔑 Stripe Secret Manager Setup
 
-- Create a JSON secret per environment containing your Stripe keys:
-  ```json
-  {
-    "secret_key": "sk_test_or_live_value",
-    "publishable_key": "pk_test_or_live_value",
-    "webhook_signing_secret": "whsec_value"
-  }
-  ```
-- Store the payload in Secret Manager at `stripe-dev` for the development project and `stripe-prod` for production. These placeholder names match the values wired into `config.dev.json` and `config.prod.json`.
+- Create three plain-text secrets per environment for your Stripe credentials:
+  - Secret key (e.g., `stripe-secret-key-dev` / `stripe-secret-key-prod`)
+  - Publishable key (e.g., `stripe-publishable-key-dev` / `stripe-publishable-key-prod`)
+  - Webhook signing secret (e.g., `stripe-webhook-signing-secret-dev` / `stripe-webhook-signing-secret-prod`)
+- Wire the secret names into the corresponding `config.<env>.json` fields (`secret_key_name`, `publishable_key_name`, `webhook_signing_secret_name`).
 - Grant the Cloud Run and GitHub Actions service accounts `roles/secretmanager.secretAccessor` so deployments can read the Stripe configuration during startup.
 
 ## 📋 Common Commands

@@ -144,12 +144,11 @@ type Config struct {
 }
 
 type StripeConfig struct {
-    SecretName           string                     `json:"secret_name"`
-    SecretKey            string                     `json:"secret_key"`
-    PublishableKey       string                     `json:"publishable_key"`
-    WebhookSigningSecret string                     `json:"webhook_signing_secret"`
-    PriceIDs             map[string]string          `json:"price_ids"`
-    UsageCaps            map[string]StripeUsageCaps `json:"usage_caps"`
+    SecretKeyName            string                     `json:"secret_key_name"`
+    PublishableKeyName       string                     `json:"publishable_key_name"`
+    WebhookSigningSecretName string                     `json:"webhook_signing_secret_name"`
+    PriceIDs                 map[string]string          `json:"price_ids"`
+    UsageCaps                map[string]StripeUsageCaps `json:"usage_caps"`
 }
 
 type StripeUsageCaps struct {
@@ -170,7 +169,7 @@ type StripeUsageCaps struct {
 - **Development**: Secrets in config files
 - **Production**: Google Secret Manager integration
 - **Pattern**: `*_secret` suffix for secret names, actual values loaded at runtime (Firebase issues end-user JWTs, so the backend no longer maintains its own signing key)
-- **Stripe credentials**: Stripe credentials live in Secret Manager as JSON secrets named `stripe-dev` and `stripe-prod` with the shape `{ "secret_key": "sk_live...", "publishable_key": "pk_live...", "webhook_signing_secret": "whsec..." }`. Local development reuses the `stripe-dev` secret instead of embedding test-mode keys, keeping the credential source consistent across environments.
+- **Stripe credentials**: Stripe keys are stored as three separate Secret Manager entries per environment (secret key, publishable key, webhook signing secret). Local development reuses the dev secrets so credential sourcing stays consistent across environments.
 
 ## Database Management
 

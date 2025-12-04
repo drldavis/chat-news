@@ -202,6 +202,27 @@ export class ApiClient {
     });
   }
 
+  /**
+   * Create a Stripe Checkout session for upgrading to the paid plan
+   */
+  async createCheckoutSession(plan: string): Promise<{ url: string }> {
+    return this.request<{ url: string }>('/api/billing/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plan }),
+    });
+  }
+
+  /**
+   * Create a Stripe billing portal session for managing an existing subscription
+   */
+  async createBillingPortalSession(): Promise<{ url: string }> {
+    return this.request<{ url: string }>('/api/billing/portal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
 }
 
 // =============================================================================

@@ -32,9 +32,11 @@ type Config struct {
 }
 
 type StripeConfig struct {
-	SecretName string                     `json:"secret_name"`
-	PriceIDs   map[string]string          `json:"price_ids"`
-	UsageCaps  map[string]StripeUsageCaps `json:"usage_caps"`
+	SecretKeyName            string                     `json:"secret_key_name"`
+	PublishableKeyName       string                     `json:"publishable_key_name"`
+	WebhookSigningSecretName string                     `json:"webhook_signing_secret_name"`
+	PriceIDs                 map[string]string          `json:"price_ids"`
+	UsageCaps                map[string]StripeUsageCaps `json:"usage_caps"`
 }
 
 type StripeUsageCaps struct {
@@ -126,8 +128,14 @@ func (c *Config) validateStripe() error {
 		}
 	}
 
-	if c.Stripe.SecretName == "" {
-		return fmt.Errorf("stripe.secret_name is required")
+	if c.Stripe.SecretKeyName == "" {
+		return fmt.Errorf("stripe.secret_key_name is required")
+	}
+	if c.Stripe.PublishableKeyName == "" {
+		return fmt.Errorf("stripe.publishable_key_name is required")
+	}
+	if c.Stripe.WebhookSigningSecretName == "" {
+		return fmt.Errorf("stripe.webhook_signing_secret_name is required")
 	}
 
 	return nil

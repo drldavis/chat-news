@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"net/http"
@@ -48,12 +47,6 @@ type Secrets struct {
 	StripeSecretKey            string
 	StripePublishableKey       string
 	StripeWebhookSigningSecret string
-}
-
-type stripeSecretPayload struct {
-	SecretKey            string `json:"secret_key"`
-	PublishableKey       string `json:"publishable_key"`
-	WebhookSigningSecret string `json:"webhook_signing_secret"`
 }
 
 func connectDatabase(ctx context.Context, cfg *config.Config, secrets Secrets) (*sqlx.DB, func(), error) {
@@ -162,26 +155,19 @@ func main() {
 		panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.OpenAIAPIKeySecret, err))
 	}
 
-	if cfg.Stripe.SecretName != "" {
-		rawStripeSecret, err := getSecret(secretClient, cfg.GCPProjectID, cfg.Stripe.SecretName)
-		if err != nil {
-			panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.Stripe.SecretName, err))
-		}
+	secrets.StripeSecretKey, err = getSecret(secretClient, cfg.GCPProjectID, cfg.Stripe.SecretKeyName)
+	if err != nil {
+		panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.Stripe.SecretKeyName, err))
+	}
 
-		var payload stripeSecretPayload
-		if err := json.Unmarshal([]byte(rawStripeSecret), &payload); err != nil {
-			panic(fmt.Sprintf("Failed to parse stripe secret payload: %v", err))
-		}
+	secrets.StripePublishableKey, err = getSecret(secretClient, cfg.GCPProjectID, cfg.Stripe.PublishableKeyName)
+	if err != nil {
+		panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.Stripe.PublishableKeyName, err))
+	}
 
-		if payload.SecretKey == "" || payload.PublishableKey == "" || payload.WebhookSigningSecret == "" {
-			panic("Stripe secret payload is missing required fields")
-		}
-
-		secrets.StripeSecretKey = payload.SecretKey
-		secrets.StripePublishableKey = payload.PublishableKey
-		secrets.StripeWebhookSigningSecret = payload.WebhookSigningSecret
-	} else {
-		panic("Stripe configuration requires secret_name to be set for Secret Manager lookup")
+	secrets.StripeWebhookSigningSecret, err = getSecret(secretClient, cfg.GCPProjectID, cfg.Stripe.WebhookSigningSecretName)
+	if err != nil {
+		panic(fmt.Sprintf("Failed to load %s from Secret Manager: %v", cfg.Stripe.WebhookSigningSecretName, err))
 	}
 
 	// Connect to database
