@@ -55,6 +55,7 @@ __pycache__/
 *.test
 *.out
 go.work
+__debug_bin*
 
 # IDE
 .vscode/

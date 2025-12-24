@@ -234,6 +234,32 @@ func (s *UserStore) UpdateSubscription(userID string, subscription types.UserSub
 	return nil
 }
 
+func (s *UserStore) GetUserByStripeCustomerID(customerID string) (*types.User, error) {
+	query := `
+                SELECT id, firebase_user_id, email, daily_token_usage, preferences_vector,
+                       plan_tier, plan_status, stripe_customer_id, stripe_subscription_id,
+                       plan_renews_at, current_period_start, current_period_end,
+                       created_at, last_active, onboarding_completed
+                FROM users
+                WHERE stripe_customer_id = $1
+        `
+
+	var user types.User
+	err := s.db.QueryRowx(query, customerID).StructScan(&user)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get user by stripe customer: %w", err)
+	}
+
+	if err := s.attachDailyUsage(&user); err != nil {
+		return nil, err
+	}
+
+	return &user, nil
+}
+
 func (s *UserStore) GetTopics() ([]types.Topic, error) {
 	query := `
 		SELECT id, name, description, embedding
@@ -248,4 +274,19 @@ func (s *UserStore) GetTopics() ([]types.Topic, error) {
 	}
 
 	return topics, nil
+}
+
+func (s *UserStore) SetStripeCustomerID(userID, customerID string) error {
+	query := `
+		UPDATE users
+		SET stripe_customer_id = $1
+		WHERE id = $2
+	`
+
+	_, err := s.db.Exec(query, customerID, userID)
+	if err != nil {
+		return fmt.Errorf("failed to update stripe customer id: %w", err)
+	}
+
+	return nil
 }

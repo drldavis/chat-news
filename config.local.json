@@ -6,6 +6,7 @@
     "http://localhost:3000",
     "http://localhost:8080"
   ],
+  "app_base_url": "http://localhost:3000",
   "disable_signup": false,
   "db_host": "localhost:5432",
   "db_name": "chatnews",
@@ -14,12 +15,12 @@
   "gcp_project_id": "chat-news-dev-473721",
   "openai_api_key_secret": "openai-api-key",
   "stripe": {
-    "secret_key_name": "stripe-secret-key-dev",
-    "publishable_key_name": "stripe-publishable-key-dev",
-    "webhook_signing_secret_name": "stripe-webhook-signing-secret-dev",
+    "secret_key_name": "stripe-secret-key",
+    "publishable_key_name": "stripe-publishable-key",
+    "webhook_signing_secret_name": "stripe-webhook-signing-secret",
     "price_ids": {
-      "free": "STRIPE_PRICE_FREE_DEV",
-      "paid": "STRIPE_PRICE_PAID_DEV"
+      "free": "STRIPE_PRICE_FREE",
+      "paid": "price_1SaS81ADFoeOn6GLcEmzu3XV"
     },
     "usage_caps": {
       "free": {

@@ -127,6 +127,7 @@ type Config struct {
     Environment    string   `json:"environment"`
     AllowedOrigins []string `json:"allowed_origins"`
     DisableSignup  bool     `json:"disable_signup"`
+    AppBaseURL     string   `json:"app_base_url"`
 
     // Database
     DBHost               string `json:"db_host"`
@@ -160,6 +161,7 @@ type StripeUsageCaps struct {
 
 - `price_ids` map subscription tiers (`free`, `paid`) to Stripe Price identifiers. Placeholder values such as `STRIPE_PRICE_FREE_DEV` keep the config deployable until real IDs are issued.
 - `usage_caps` capture the daily allowances for each tier. Both environments currently share the same limits (free: 1 article/20 chats, paid: 20 articles/100 chats) with unlimited feed browsing.
+- `app_base_url` defines the canonical URL used for Stripe success/cancel/portal return links; keep it aligned with your deployed frontend host.
 
 ### Runtime Configuration Selection
 - The container image bundles a single `config.json`, copied from either `config.dev.json` or `config.prod.json` via the `CONFIG_FILE` Docker build argument (defaults to dev).

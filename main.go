@@ -14,6 +14,7 @@ import (
 	secretmanager "cloud.google.com/go/secretmanager/apiv1"
 	"cloud.google.com/go/secretmanager/apiv1/secretmanagerpb"
 	firebase "firebase.google.com/go/v4"
+	"github.com/stripe/stripe-go/v83"
 	"google.golang.org/api/oauth2/v1"
 
 	"github.com/drldavis/chat-news/config"
@@ -185,6 +186,8 @@ func main() {
 	// Initialize external API clients
 	hackerNewsClient := connection.NewHackerNewsClient()
 	openaiClient := connection.NewOpenAIClient(secrets.OpenAIAPIKey)
+	stripe.Key = secrets.StripeSecretKey
+	stripeClient := connection.NewStripeClient(secrets.StripeSecretKey)
 
 	// Initialize content extractor
 	contentExtractor, err := connection.NewContentExtractor()
@@ -198,6 +201,7 @@ func main() {
 	userService := service.NewUserService(userStore, cfg.DisableSignup)
 	articleService := service.NewArticleService(articleStore, userStore, hackerNewsClient, openaiClient, contentExtractor)
 	chatService := service.NewChatService(chatStore, articleStore, openaiClient, cfg.Local)
+	subscriptionService := service.NewSubscriptionService(userStore, stripeClient, cfg.Stripe.PriceIDs)
 
 	// Initialize OAuth2 service for token validation
 	oauth2Service, err := oauth2.NewService(ctx)
@@ -226,6 +230,7 @@ func main() {
 	healthHandler := handler.NewHealthHandler(healthService)
 	authHandler := handler.NewAuthHandler(userService)
 	userHandler := handler.NewUserHandler(userService)
+	billingHandler := handler.NewBillingHandler(subscriptionService, cfg.AppBaseURL)
 	// Construct scheduler service account email from project and environment
 	// Format: chatnews-scheduler-{environment}@{project-id}.iam.gserviceaccount.com
 	schedulerServiceEmail := fmt.Sprintf("chatnews-scheduler-%s@%s.iam.gserviceaccount.com", cfg.Environment, cfg.GCPProjectID)
@@ -234,6 +239,7 @@ func main() {
 	feedHandler := handler.NewFeedHandler(articleService, cfg)
 	articleHandler := handler.NewArticleHandler(articleService)
 	chatHandler := handler.NewChatHandler(chatService, userService, firebaseAuth, corsConfig)
+	stripeWebhookHandler := handler.NewStripeWebhookHandler(secrets.StripeWebhookSigningSecret, subscriptionService)
 
 	// Initialize middleware
 	authMiddleware := middleware.NewAuthMiddleware(cfg, firebaseAuth, userService)
@@ -248,10 +254,12 @@ func main() {
 	apiMux.HandleFunc("/health", healthHandler.Health)
 	authHandler.SetupRoutes(apiMux, authMiddleware)
 	userHandler.SetupRoutes(apiMux, authMiddleware)
+	billingHandler.SetupRoutes(apiMux, authMiddleware)
 	feedHandler.SetupRoutes(apiMux, authMiddleware)
 	articleHandler.SetupRoutes(apiMux, authMiddleware)
 	chatHandler.SetupRoutes(apiMux, authMiddleware)
 	ingestHandler.SetupRoutes(apiMux)
+	stripeWebhookHandler.SetupRoutes(apiMux)
 
 	// Add debug routes only in local mode
 	if cfg.Local {

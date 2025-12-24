@@ -1,6 +1,6 @@
 # Standardized build automation for News Chat Docker images.
 
-.PHONY: help build-image tag-latest push-image
+.PHONY: help build-image tag-latest push-image migrate-up
 
 REGION ?= us-central1
 PROJECT_ID ?= chat-news-dev-473721
@@ -12,12 +12,16 @@ REGISTRY := $(REGION)-docker.pkg.dev/$(PROJECT_ID)/$(REPOSITORY)
 IMAGE_PATH := $(REGISTRY)/$(IMAGE_NAME)
 IMAGE := $(IMAGE_PATH):$(TAG)
 LATEST := $(IMAGE_PATH):latest
+DB_URL ?= postgres://postgres:password@localhost:5432/chatnews?sslmode=disable
+MIGRATE ?= migrate
+MIGRATIONS_PATH ?= $(abspath $(CURDIR)/migrations)
 
 help:
 	@echo "News Chat build targets:"
 	@echo "  make build-image   # Build the Docker image with TAG (defaults to git sha)"
 	@echo "  make push-image    # Build, tag, and push the image"
-	@echo "Variables: REGION, PROJECT_ID, REPOSITORY, IMAGE_NAME, PLATFORM, TAG"
+	@echo "  make migrate-up    # Run database migrations locally"
+	@echo "Variables: REGION, PROJECT_ID, REPOSITORY, IMAGE_NAME, PLATFORM, TAG, MIGRATIONS_PATH"
 
 build-image:
 	@echo "Building $(IMAGE) for $(PLATFORM)"
@@ -36,3 +40,6 @@ push-image: build-image tag-latest
 		echo "Pushing $(LATEST)"; \
 		docker push $(LATEST); \
 	fi
+
+migrate-up:
+	$(MIGRATE) -path $(MIGRATIONS_PATH) -database "$(DB_URL)" up

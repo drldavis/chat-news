@@ -13,6 +13,7 @@ type Config struct {
 	Environment    string   `json:"environment"`
 	AllowedOrigins []string `json:"allowed_origins"`
 	DisableSignup  bool     `json:"disable_signup"`
+	AppBaseURL     string   `json:"app_base_url"`
 
 	// Database
 	DBHost               string `json:"db_host"`
@@ -95,6 +96,9 @@ func (c *Config) Validate() error {
 	}
 	if c.GCPProjectID == "" {
 		return fmt.Errorf("gcp_project_id is required")
+	}
+	if c.AppBaseURL == "" {
+		return fmt.Errorf("app_base_url is required")
 	}
 	if err := c.validateStripe(); err != nil {
 		return err

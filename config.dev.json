@@ -4,6 +4,7 @@
   "allowed_origins": [
     "https://dev.mychatnews.com"
   ],
+  "app_base_url": "https://dev.mychatnews.com",
   "db_host": "",
   "db_instance_connection": "chat-news-dev-473721:us-central1:chatnews-dev",
   "db_name": "chatnews",
@@ -14,9 +15,9 @@
   "local": false,
   "disable_signup": true,
   "stripe": {
-    "secret_key_name": "stripe-secret-key-dev",
-    "publishable_key_name": "stripe-publishable-key-dev",
-    "webhook_signing_secret_name": "stripe-webhook-signing-secret-dev",
+    "secret_key_name": "stripe-secret-key",
+    "publishable_key_name": "stripe-publishable-key",
+    "webhook_signing_secret_name": "stripe-webhook-signing-secret",
     "price_ids": {
       "free": "STRIPE_PRICE_FREE_DEV",
       "paid": "STRIPE_PRICE_PAID_DEV"

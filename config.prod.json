@@ -4,6 +4,7 @@
   "allowed_origins": [
     "https://mychatnews.com"
   ],
+  "app_base_url": "https://mychatnews.com",
   "db_host": "",
   "db_instance_connection": "chat-news-466102:us-central1:chatnews-prod",
   "db_name": "chatnews",
