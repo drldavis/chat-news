@@ -1,4 +1,4 @@
-import { FeedResponse, FeedParams, Article, Topic } from '@/types/api';
+import { FeedResponse, FeedParams, Article, Topic, User } from '@/types/api';
 import { auth } from './firebase';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
@@ -200,6 +200,13 @@ export class ApiClient {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ selected_topics: selectedTopics }),
     });
+  }
+
+  /**
+   * Get the current authenticated user's profile, including subscription details
+   */
+  async getCurrentUser(): Promise<{ user: User }> {
+    return this.request<{ user: User }>('/api/users/me');
   }
 
   /**

@@ -38,8 +38,11 @@ The layers follow dependency injection patterns where handlers depend on service
 ## Common Commands
 
 ```bash
-# Run the server (migrations run automatically on startup)
-go run main.go
+# Run migrations first (app does NOT auto-migrate)
+migrate -path migrations -database "postgres://postgres:password@localhost:5432/chatnews?sslmode=disable" up
+
+# Run the server locally with the local config
+go run main.go -config config.local.json
 
 # Test the health endpoint after starting server
 curl http://localhost:8080/api/health

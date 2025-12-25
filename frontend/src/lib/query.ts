@@ -27,4 +27,5 @@ export const queryKeys = {
   feed: () => [...queryKeys.all, 'feed'] as const,
   feedWithParams: (params: Record<string, unknown>) =>
     [...queryKeys.feed(), params] as const,
+  currentUser: () => [...queryKeys.all, 'current-user'] as const,
 } as const;

@@ -49,6 +49,7 @@ project-root/
 ├── migrations/              # Database migrations
 │   ├── 000001_initial_schema.up.sql
 │   └── 000001_initial_schema.down.sql
+├── frontend/                # Vite + React Router app (built assets served from ./frontend/dist)
 ├── config.dev.json         # Development configuration
 ├── config.local.json       # Local development configuration
 ├── terraform/              # Infrastructure as Code
@@ -267,7 +268,7 @@ Checkout → Go Tests → Build Docker → Push to GCR → Deploy to Cloud Run
 ### Multi-stage Docker Build
 ```dockerfile
 # Stage 1: Build (large Go image)
-FROM golang:1.21-alpine AS builder
+FROM golang:1.24-alpine AS builder
 # ... build static binary
 
 # Stage 2: Runtime (minimal Alpine)
@@ -284,8 +285,9 @@ FROM alpine:latest
 ### Local Development
 1. **Setup**: `go mod download`, local PostgreSQL
 2. **Config**: Use `config.local.json` with local database
-3. **Run**: `go run main.go -config config.local.json`
-4. **Test**: `curl http://localhost:8080/health`
+3. **Build frontend** (for local UI): `cd frontend && npm install && npm run build`
+4. **Run**: `go run main.go -config config.local.json`
+5. **Test**: `curl http://localhost:8080/api/health`
 
 ### Deployment
 1. **Push to main**: Triggers GitHub Actions

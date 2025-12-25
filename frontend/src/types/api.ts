@@ -28,6 +28,13 @@ export interface User {
   email: string;
   daily_token_usage: number;
   preferences_vector: number[];
+  plan_tier: string;
+  plan_status: string;
+  stripe_customer_id?: string | null;
+  stripe_subscription_id?: string | null;
+  plan_renews_at?: string | null;
+  current_period_start?: string | null;
+  current_period_end?: string | null;
   created_at: string;
   last_active: string;
   onboarding_completed: boolean;

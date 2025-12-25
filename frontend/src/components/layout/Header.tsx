@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
+import { useBillingActions } from '@/hooks/useBillingActions';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -9,6 +11,14 @@ import { UpgradeModal } from '@/components/billing/UpgradeModal';
 export function Header() {
   const { logout, user } = useAuth();
   const [showUpgrade, setShowUpgrade] = useState(false);
+  const { data: currentUser, isLoading: isUserLoading } = useCurrentUser(Boolean(user));
+  const { openBillingPortal, isPortalLoading } = useBillingActions();
+
+  const hasActiveSubscription = Boolean(
+    currentUser &&
+    currentUser.plan_tier !== 'free' &&
+    currentUser.plan_status !== 'canceled'
+  );
 
   const getUserDisplayName = () => {
     if (user?.displayName) return user.displayName;
@@ -38,7 +48,7 @@ export function Header() {
             >
               Refresh
             </Button>
-            {user && (
+            {user && !isUserLoading && !hasActiveSubscription && (
               <Button
                 size="sm"
                 className="btn-primary"
@@ -72,6 +82,15 @@ export function Header() {
                     </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  {hasActiveSubscription && (
+                    <DropdownMenuItem
+                      onClick={openBillingPortal}
+                      disabled={isPortalLoading}
+                    >
+                      {isPortalLoading ? 'Opening billing...' : 'Manage billing'}
+                    </DropdownMenuItem>
+                  )}
+                  {hasActiveSubscription && <DropdownMenuSeparator />}
                   <DropdownMenuItem onClick={logout}>
                     Sign out
                   </DropdownMenuItem>

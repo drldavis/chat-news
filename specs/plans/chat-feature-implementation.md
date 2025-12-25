@@ -1,5 +1,7 @@
 # Implementation Plan: "Chat About This" Feature
 
+> Status note: The backend WebSocket/chat handler, store, and service are implemented and wired in `main.go`. Use this plan as historical context; the progress table below is not maintained for current work.
+
 ## ⚠️ Important: Pull Request Workflow
 
 **Each implementation step below must be completed in its own separate pull request and merged before proceeding to the next step.** This ensures:

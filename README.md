@@ -19,7 +19,7 @@ Go service that powers ChatNews: fetches and summarizes news articles, handles c
   - Stripe (`stripe` block): `secret_key_name`, `publishable_key_name`, `webhook_signing_secret_name`, `price_ids` (map of `free`/`paid` price IDs), and `usage_caps` limits per tier. `app_base_url` is used for Checkout success/cancel/portal return URLs.
 
 ## Stripe Integration
-- Checkout and billing portal endpoints are under `/billing/checkout` and `/billing/portal` (require authentication).
+- Checkout and billing portal endpoints are under `/api/billing/checkout` and `/api/billing/portal` (require authentication).
 - Webhooks are received at `/stripe/webhook` and verified with `stripe.webhook_signing_secret_name` from Secret Manager.
 - For local testing, you can forward Stripe events with `stripe listen --forward-to localhost:8080/stripe/webhook` and seed the signing secret into the dev Secret Manager entry referenced in `config.local.json`.
 

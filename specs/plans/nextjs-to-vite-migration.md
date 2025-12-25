@@ -1,5 +1,7 @@
 # Migration Plan: Next.js to Vite + React Router
 
+> Status: Migration completed. The repository now ships with Vite + React Router (see `frontend/`). This plan is retained for historical context only.
+
 ## Overview
 This plan outlines migrating from Next.js 15 (with problematic static export) to Vite + React Router for better development experience and predictable routing.
 

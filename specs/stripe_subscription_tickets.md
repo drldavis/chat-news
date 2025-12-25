@@ -3,8 +3,9 @@
 The following tickets decompose the planned Stripe monetization work into focused, independently actionable units. Each ticket includes the context and acceptance criteria required for another contributor to execute without further guidance.
 
 ## Ticket 1: Persist Subscription & Usage Metadata
+- **Status:** Completed via `migrations/000010_subscription_metadata.*` and the expanded `types.User`/`store.UserStore` APIs.
 - **Goal:** Extend the data layer so the application can persist a user's subscription status and daily chat usage counters.
-- **Context:** Currently `types.User` and the backing store only track Firebase auth identifiers and token usage. There is no schema support for plan tiers or per-day usage accounting, which is required before any runtime logic can enforce limits.
+- **Context (original):** `types.User` and the backing store initially only tracked Firebase auth identifiers and token usage without plan tiers or per-day usage accounting.
 - **Scope & Tasks:**
   - Add a migration (or set of migrations) introducing columns/tables for subscription plan, Stripe customer/subscription IDs, renewal timestamps, and daily article/request counts.
   - Update relevant store packages to read/write the new fields.
@@ -13,8 +14,9 @@ The following tickets decompose the planned Stripe monetization work into focuse
 - **Acceptance Criteria:** Database schema supports subscription metadata; user-loading code surfaces the new fields; documentation reflects the additions; tests cover store changes.
 
 ## Ticket 2: Configuration & Environment Wiring for Stripe
+- **Status:** Completed; Stripe config is part of `config.Config` with `config.*.json` entries and Secret Manager wiring in `main.go`.
 - **Goal:** Introduce Stripe configuration (keys, price IDs, usage caps) for both development and production environments.
-- **Context:** The configuration structs currently have no Stripe awareness. We need a consistent pattern across `config.local.json`, `config.dev.json`, deployment manifests, and Secret Manager to load environment-specific credentials and plan metadata.
+- **Context (original):** The configuration structs had no Stripe awareness; the goal was to establish consistent configuration across `config.local.json`, `config.dev.json`, deployment manifests, and Secret Manager.
 - **Scope & Tasks:**
   - Extend `config.Config` to include Stripe secret key, publishable key, webhook signing secret, plan price IDs, and tier usage caps.
   - Update configuration loading paths (`main.go`, config files, Terraform/Secret Manager references) to supply the new values.
@@ -23,8 +25,9 @@ The following tickets decompose the planned Stripe monetization work into focuse
 - **Acceptance Criteria:** Application boots with Stripe configuration in both local and deployed settings; documentation outlines the environment separation; tests updated if configuration parsing changes.
 
 ## Ticket 3: Stripe Client Wrapper & Service Skeleton
+- **Status:** Completed; see `connection/stripe.go` and `service/subscription.go` wired in `main.go`.
 - **Goal:** Create a dedicated Stripe client wrapper and foundational subscription service to encapsulate billing interactions.
-- **Context:** The codebase uses specialized connection packages (e.g., for OpenAI). Mirroring this pattern will keep Stripe logic isolated and reusable across handlers.
+- **Context (original):** The codebase used specialized connection packages (e.g., for OpenAI) but lacked a dedicated Stripe wrapper to keep billing logic isolated.
 - **Scope & Tasks:**
   - Add a `connection/stripe.go` (or similar) that initializes the Stripe SDK with configuration data.
   - Introduce a `service/subscription` package with interfaces for plan lookup, checkout session creation, and webhook dispatch.
@@ -33,8 +36,9 @@ The following tickets decompose the planned Stripe monetization work into focuse
 - **Acceptance Criteria:** Stripe client wrapper exists; subscription service compiles with basic method stubs; dependency wiring is in place; tests cover initialization logic.
 
 ## Ticket 4: Checkout, Portal, and Webhook Handlers
+- **Status:** Completed; handlers live in `handler/billing.go` and `handler/stripe_webhook.go` with routes registered in `main.go`.
 - **Goal:** Expose HTTP endpoints for starting Stripe Checkout, launching the customer portal, and receiving Stripe webhooks.
-- **Context:** Once the service skeleton exists, we need REST handlers that map user actions into Stripe API calls and process webhook events to keep subscription state in sync.
+- **Context (original):** After the service skeleton, REST handlers were needed to map user actions into Stripe API calls and process webhook events to keep subscription state in sync.
 - **Scope & Tasks:**
   - Implement REST handlers for creating checkout sessions and customer portal sessions, ensuring authentication and plan selection logic is enforced.
   - Add a webhook endpoint that verifies signatures, parses events, and delegates to the subscription service for state updates.
