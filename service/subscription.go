@@ -2,26 +2,45 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
-	"github.com/drldavis/chat-news/store"
+	"github.com/drldavis/chat-news/service/stripebilling"
 	"github.com/drldavis/chat-news/types"
 	"github.com/stripe/stripe-go/v83"
 	billingportal "github.com/stripe/stripe-go/v83/billingportal/session"
-	"github.com/stripe/stripe-go/v83/checkout/session"
 )
 
 type SubscriptionService struct {
-	userStore    *store.UserStore
-	stripeClient *stripe.Client
-	priceIDs     map[string]string
+	userStore UserStore
+	priceIDs  map[string]string
+
+	billing stripebilling.Client
 }
 
-func NewSubscriptionService(userStore *store.UserStore, stripeClient *stripe.Client, priceIDs map[string]string) *SubscriptionService {
+var ErrUserAlreadySubscribed = errors.New("user already subscribed")
+
+// UserStore captures the persistence operations needed by SubscriptionService.
+type UserStore interface {
+	GetByID(userID string) (*types.User, error)
+	GetUserByStripeCustomerID(customerID string) (*types.User, error)
+	SetStripeCustomerID(userID, customerID string) error
+	UpdateSubscription(userID string, subscription types.UserSubscription) error
+}
+
+type BillingProvider interface {
+	CreateCustomer(ctx context.Context, user *types.User) (string, error)
+	FindCustomerByEmail(ctx context.Context, email string) (string, error)
+	CreateCheckoutSession(params *stripe.CheckoutSessionParams) (*stripe.CheckoutSession, error)
+	GetActiveSubscription(ctx context.Context, customerID string) (*stripe.Subscription, error)
+	GetSubscription(ctx context.Context, subscriptionID string) (*stripe.Subscription, error)
+}
+
+func NewSubscriptionService(userStore UserStore, billingProvider BillingProvider, priceIDs map[string]string) *SubscriptionService {
 	return &SubscriptionService{
-		userStore:    userStore,
-		stripeClient: stripeClient,
-		priceIDs:     priceIDs,
+		userStore: userStore,
+		priceIDs:  priceIDs,
+		billing:   billingProvider,
 	}
 }
 
@@ -29,6 +48,9 @@ func (s *SubscriptionService) CreateCheckoutSession(ctx context.Context, userID,
 	priceID, ok := s.priceIDs["paid"]
 	if !ok || priceID == "" {
 		return "", fmt.Errorf("paid plan not configured")
+	}
+	if s.billing == nil {
+		return "", fmt.Errorf("stripe billing client not configured")
 	}
 
 	user, err := s.userStore.GetByID(userID)
@@ -39,13 +61,46 @@ func (s *SubscriptionService) CreateCheckoutSession(ctx context.Context, userID,
 		return "", fmt.Errorf("user not found")
 	}
 
-	customerID := user.StripeCustomerID
-	if customerID == nil || *customerID == "" {
-		newCustomer, err := s.createCustomer(ctx, user)
+	customerID := ""
+	if user.StripeCustomerID != nil {
+		customerID = *user.StripeCustomerID
+	}
+
+	// If we don't have a customer ID yet, see if Stripe already has one for this email to avoid duplicating customers.
+	if customerID == "" {
+		foundCustomerID, err := s.billing.FindCustomerByEmail(ctx, user.Email)
+		if err != nil {
+			return "", fmt.Errorf("find stripe customer: %w", err)
+		}
+		if foundCustomerID != "" {
+			customerID = foundCustomerID
+			if err := s.userStore.SetStripeCustomerID(user.ID, foundCustomerID); err != nil {
+				return "", fmt.Errorf("failed to persist stripe customer id: %w", err)
+			}
+		}
+	}
+
+	// If a Stripe customer is known (or can be found), trust Stripe as the source of truth before creating a new checkout.
+	if customerID != "" {
+		// Bail early when Stripe already shows any payable/incomplete subscription; avoids duplicates even if DB is stale.
+		activeSub, err := s.billing.GetActiveSubscription(ctx, customerID)
+		if err != nil {
+			return "", fmt.Errorf("check stripe subscription: %w", err)
+		}
+		if activeSub != nil {
+			if err := s.syncSubscriptionFromStripe(ctx, user.ID, customerID, activeSub); err != nil {
+				return "", fmt.Errorf("sync subscription: %w", err)
+			}
+			return "", ErrUserAlreadySubscribed
+		}
+	}
+
+	if customerID == "" {
+		newCustomer, err := s.billing.CreateCustomer(ctx, user)
 		if err != nil {
 			return "", err
 		}
-		customerID = &newCustomer
+		customerID = newCustomer
 		if err := s.userStore.SetStripeCustomerID(user.ID, newCustomer); err != nil {
 			return "", fmt.Errorf("failed to persist stripe customer id: %w", err)
 		}
@@ -53,7 +108,7 @@ func (s *SubscriptionService) CreateCheckoutSession(ctx context.Context, userID,
 
 	params := &stripe.CheckoutSessionParams{
 		Mode:              stripe.String(string(stripe.CheckoutSessionModeSubscription)),
-		Customer:          stripe.String(*customerID),
+		Customer:          stripe.String(customerID),
 		ClientReferenceID: stripe.String(userID),
 		LineItems: []*stripe.CheckoutSessionLineItemParams{
 			{
@@ -64,8 +119,10 @@ func (s *SubscriptionService) CreateCheckoutSession(ctx context.Context, userID,
 		SuccessURL: stripe.String(returnBaseURL),
 		CancelURL:  stripe.String(returnBaseURL),
 	}
+	// Idempotency key ensures identical retries return the same Checkout Session instead of creating new ones.
+	params.SetIdempotencyKey(fmt.Sprintf("checkout:%s:paid", userID))
 
-	checkoutSession, err := session.New(params)
+	checkoutSession, err := s.billing.CreateCheckoutSession(params)
 	if err != nil {
 		return "", fmt.Errorf("failed to create checkout session: %w", err)
 	}
@@ -96,19 +153,6 @@ func (s *SubscriptionService) CreateBillingPortalSession(ctx context.Context, us
 	}
 
 	return portalSession.URL, nil
-}
-
-func (s *SubscriptionService) createCustomer(ctx context.Context, user *types.User) (string, error) {
-	params := &stripe.CustomerCreateParams{
-		Email: stripe.String(user.Email),
-	}
-
-	created, err := s.stripeClient.V1Customers.Create(ctx, params)
-	if err != nil {
-		return "", fmt.Errorf("failed to create stripe customer: %w", err)
-	}
-
-	return created.ID, nil
 }
 
 func (s *SubscriptionService) HandleCheckoutCompleted(ctx context.Context, sess *stripe.CheckoutSession) error {
@@ -144,9 +188,9 @@ func (s *SubscriptionService) HandleCheckoutCompleted(ctx context.Context, sess 
 	}
 
 	if sess.Subscription != nil && sess.Subscription.ID != "" {
-		sub, err := s.stripeClient.V1Subscriptions.Retrieve(ctx, sess.Subscription.ID, nil)
+		sub, err := s.billing.GetSubscription(ctx, sess.Subscription.ID)
 		if err != nil {
-			return fmt.Errorf("retrieve subscription %s: %w", sess.Subscription.ID, err)
+			return err
 		}
 		return s.HandleSubscriptionUpdated(ctx, sub)
 	}
@@ -184,4 +228,14 @@ func (s *SubscriptionService) HandleSubscriptionUpdated(ctx context.Context, sub
 	}
 
 	return nil
+}
+
+// syncSubscriptionFromStripe writes Stripe subscription state back into the local user record.
+func (s *SubscriptionService) syncSubscriptionFromStripe(ctx context.Context, userID, customerID string, sub *stripe.Subscription) error {
+	return s.userStore.UpdateSubscription(userID, types.UserSubscription{
+		PlanTier:             "pro",
+		PlanStatus:           string(sub.Status),
+		StripeCustomerID:     &customerID,
+		StripeSubscriptionID: stripe.String(sub.ID),
+	})
 }

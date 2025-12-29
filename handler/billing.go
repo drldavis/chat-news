@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -45,6 +46,10 @@ func (h *BillingHandler) CreateCheckoutSession(w http.ResponseWriter, r *http.Re
 	baseURL := h.getReturnBaseURL(r)
 	url, err := h.subscriptionService.CreateCheckoutSession(r.Context(), userID, baseURL)
 	if err != nil {
+		if errors.Is(err, service.ErrUserAlreadySubscribed) {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
 		slog.Error("Failed to create checkout session", "user_id", userID, "error", err)
 		http.Error(w, "Failed to create checkout session", http.StatusInternalServerError)
 		return

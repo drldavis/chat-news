@@ -22,6 +22,7 @@ import (
 	"github.com/drldavis/chat-news/handler"
 	"github.com/drldavis/chat-news/middleware"
 	"github.com/drldavis/chat-news/service"
+	"github.com/drldavis/chat-news/service/stripebilling"
 	"github.com/drldavis/chat-news/store"
 	"github.com/jmoiron/sqlx"
 	_ "github.com/lib/pq"
@@ -201,7 +202,8 @@ func main() {
 	userService := service.NewUserService(userStore, cfg.DisableSignup)
 	articleService := service.NewArticleService(articleStore, userStore, hackerNewsClient, openaiClient, contentExtractor)
 	chatService := service.NewChatService(chatStore, articleStore, openaiClient, cfg.Local)
-	subscriptionService := service.NewSubscriptionService(userStore, stripeClient, cfg.Stripe.PriceIDs)
+	billingClient := stripebilling.New(stripeClient)
+	subscriptionService := service.NewSubscriptionService(userStore, billingClient, cfg.Stripe.PriceIDs)
 
 	// Initialize OAuth2 service for token validation
 	oauth2Service, err := oauth2.NewService(ctx)
