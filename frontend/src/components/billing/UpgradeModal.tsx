@@ -7,7 +7,6 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog';
-import { Badge } from '@/components/ui/badge';
 import { CheckCircleIcon, CreditCardIcon, SparklesIcon } from '@heroicons/react/24/outline';
 import { useBillingActions } from '@/hooks/useBillingActions';
 
@@ -25,58 +24,48 @@ export function UpgradeModal({ open, onOpenChange }: UpgradeModalProps) {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
             <SparklesIcon className="h-5 w-5 text-primary" />
-            Upgrade your account
+            Upgrade for higher limits
           </DialogTitle>
           <DialogDescription>
-            Unlock higher limits and priority access when you move to the paid plan.
+            The paid plan only increases how much you can chat each day.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="rounded-lg border bg-muted/40 p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-1">
-                <p className="text-sm text-muted-foreground">Monthly plan</p>
-                <h3 className="text-xl font-semibold">ChatNews Paid</h3>
+          {/* <div className="rounded-lg border bg-card p-4 sm:p-5 space-y-4 shadow-sm"> */}
+          <div className="space-y-1">
+            <p className="text-sm text-muted-foreground">ChatNews Paid</p>
+            <h3 className="text-lg font-semibold text-foreground">Higher daily chat capacity</h3>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Upgrade boosts the number of articles and chat replies you can use each day.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex items-start gap-2 rounded-md bg-card p-3 border border-border/60">
+              <CheckCircleIcon className="h-5 w-5 text-primary mt-0.5" />
+              <div>
+                <p className="font-medium text-sm text-foreground">More articles per day</p>
                 <p className="text-sm text-muted-foreground">
-                  Higher limits, fresher content, and priority access.
+                  Free covers 1 article daily; paid lets you chat through up to 20.
                 </p>
               </div>
-              <Badge variant="secondary">Priority access</Badge>
             </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              {[
-                {
-                  title: 'More daily depth',
-                  description: 'Higher article and chat limits so you can keep digging.',
-                },
-                {
-                  title: 'Faster refresh',
-                  description: 'Priority crawling and summary updates.',
-                },
-                {
-                  title: 'On-demand coverage',
-                  description: 'Ask for recrawls when you need them most.',
-                },
-                {
-                  title: 'Pause anytime',
-                  description: 'Stripe-managed billing keeps things flexible.',
-                },
-              ].map((item) => (
-                <div
-                  key={item.title}
-                  className="flex items-start gap-2 rounded-md bg-background/60 p-3 shadow-sm"
-                >
-                  <CheckCircleIcon className="h-5 w-5 text-primary mt-0.5" />
-                  <div>
-                    <p className="font-medium text-sm">{item.title}</p>
-                    <p className="text-sm text-muted-foreground">{item.description}</p>
-                  </div>
-                </div>
-              ))}
+            <div className="flex items-start gap-2 rounded-md bg-card p-3 border border-border/60">
+              <CheckCircleIcon className="h-5 w-5 text-primary mt-0.5" />
+              <div>
+                <p className="font-medium text-sm text-foreground">More chat replies</p>
+                <p className="text-sm text-muted-foreground">
+                  Free includes about 20 chat messages per day; paid raises that to roughly 100.
+                </p>
+              </div>
             </div>
           </div>
+
+          <p className="text-xs text-muted-foreground">
+            Browsing the feed stays the same on both plans—the upgrade just increases your daily chat limits.
+          </p>
+          {/* </div> */}
         </div>
 
         <DialogFooter className="sm:flex-row sm:items-center sm:justify-between">

@@ -4,6 +4,7 @@ import { Article } from '@/types/api';
 import { useChatWebSocket } from '@/hooks/useChatWebSocket';
 import { MessageBubble } from './MessageBubble';
 import { ChatInput } from './ChatInput';
+import { TypingIndicator } from './TypingIndicator';
 import { ArticleCard } from '@/components/feed/ArticleCard';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { ChatBubbleBottomCenterTextIcon } from '@heroicons/react/24/outline';
@@ -18,7 +19,7 @@ interface ChatInterfaceProps {
 export function ChatInterface({ article, userId, className }: ChatInterfaceProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const { messages, sendMessage, connecting } = useChatWebSocket({
+  const { messages, sendMessage, connecting, isResponding } = useChatWebSocket({
     articleId: article.id,
     userId
   });
@@ -26,7 +27,7 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
   // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, isResponding]);
 
   const handleSendMessage = (message: string) => {
     sendMessage(message);
@@ -67,6 +68,7 @@ export function ChatInterface({ article, userId, className }: ChatInterfaceProps
                   message={message}
                 />
               ))}
+              {isResponding && <TypingIndicator />}
               <div ref={messagesEndRef} />
             </>
           ) : (

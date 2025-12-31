@@ -15,6 +15,7 @@ interface UseChatWebSocketReturn {
   sendMessage: (message: string) => void;
   isConnected: boolean;
   connecting: boolean;
+  isResponding: boolean;
 }
 
 const getWebSocketUrl = () => {
@@ -40,6 +41,7 @@ export function useChatWebSocket({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isConnected, setIsConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const [isResponding, setIsResponding] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState(0);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const lastUserMessageRef = useRef<{ message: string; timestamp: string } | null>(null);
@@ -76,6 +78,7 @@ export function useChatWebSocket({
     onHistory?.(uiMessages);
 
     const pendingMessage = lastUserMessageRef.current;
+    setIsResponding(Boolean(pendingMessage));
     if (!pendingMessage) {
       return;
     }
@@ -102,6 +105,7 @@ export function useChatWebSocket({
         }
       ]);
 
+      setIsResponding(true);
       resendPendingMessage(socket);
     }
   }, [articleId, onHistory, resendPendingMessage, userId]);
@@ -130,6 +134,7 @@ export function useChatWebSocket({
             created_at: new Date().toISOString()
           };
           setMessages(prev => [...prev, assistantMessage]);
+          setIsResponding(false);
           onMessage?.(assistantMessage);
           lastUserMessageRef.current = null;
         }
@@ -141,6 +146,7 @@ export function useChatWebSocket({
 
       case 'error':
         console.error('Server error:', data.message);
+        setIsResponding(false);
         onError?.(data.message || 'Unknown error');
         break;
     }
@@ -225,6 +231,7 @@ export function useChatWebSocket({
 
         setIsConnected(false);
         setConnecting(false);
+        setIsResponding(Boolean(lastUserMessageRef.current));
 
         if (shouldReconnectRef.current) {
           scheduleReconnect(connect);
@@ -280,6 +287,7 @@ export function useChatWebSocket({
       created_at: timestamp
     };
     setMessages(prev => [...prev, userMessage]);
+    setIsResponding(true);
 
     // Store the message with timestamp for potential recovery
     lastUserMessageRef.current = { message, timestamp };
@@ -302,6 +310,7 @@ export function useChatWebSocket({
     messages,
     sendMessage,
     isConnected,
-    connecting
+    connecting,
+    isResponding
   };
 }
