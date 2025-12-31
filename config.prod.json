@@ -15,9 +15,9 @@
   "local": false,
   "disable_signup": false,
   "stripe": {
-    "secret_key_name": "stripe-secret-key-prod",
-    "publishable_key_name": "stripe-publishable-key-prod",
-    "webhook_signing_secret_name": "stripe-webhook-signing-secret-prod",
+    "secret_key_name": "stripe-secret-key",
+    "publishable_key_name": "stripe-publishable-key",
+    "webhook_signing_secret_name": "stripe-webhook-signing-secret",
     "price_ids": {
       "free": "STRIPE_PRICE_FREE_PROD",
       "paid": "STRIPE_PRICE_PAID_PROD"
