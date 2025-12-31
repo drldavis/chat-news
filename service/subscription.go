@@ -199,6 +199,10 @@ func (s *SubscriptionService) HandleCheckoutCompleted(ctx context.Context, sess 
 }
 
 func (s *SubscriptionService) HandleSubscriptionUpdated(ctx context.Context, sub *stripe.Subscription) error {
+	if sub == nil {
+		return fmt.Errorf("subscription payload is nil")
+	}
+
 	customerID := ""
 	if sub.Customer != nil {
 		customerID = sub.Customer.ID
@@ -215,14 +219,8 @@ func (s *SubscriptionService) HandleSubscriptionUpdated(ctx context.Context, sub
 		return fmt.Errorf("user not found for customer %s", customerID)
 	}
 
-	planStatus := string(sub.Status)
-
-	err = s.userStore.UpdateSubscription(user.ID, types.UserSubscription{
-		PlanTier:             "pro",
-		PlanStatus:           planStatus,
-		StripeCustomerID:     &customerID,
-		StripeSubscriptionID: stripe.String(sub.ID),
-	})
+	update := subscriptionUpdateFromStripe(sub, customerID)
+	err = s.userStore.UpdateSubscription(user.ID, update)
 	if err != nil {
 		return fmt.Errorf("update user subscription: %w", err)
 	}
@@ -230,12 +228,32 @@ func (s *SubscriptionService) HandleSubscriptionUpdated(ctx context.Context, sub
 	return nil
 }
 
+// HandleSubscriptionCanceled applies a downgrade for subscription deletion events.
+func (s *SubscriptionService) HandleSubscriptionCanceled(ctx context.Context, sub *stripe.Subscription) error {
+	return s.HandleSubscriptionUpdated(ctx, sub)
+}
+
 // syncSubscriptionFromStripe writes Stripe subscription state back into the local user record.
 func (s *SubscriptionService) syncSubscriptionFromStripe(ctx context.Context, userID, customerID string, sub *stripe.Subscription) error {
-	return s.userStore.UpdateSubscription(userID, types.UserSubscription{
+	return s.userStore.UpdateSubscription(userID, subscriptionUpdateFromStripe(sub, customerID))
+}
+
+func subscriptionUpdateFromStripe(sub *stripe.Subscription, customerID string) types.UserSubscription {
+	planStatus := string(sub.Status)
+
+	// Treat canceled subscriptions as free and clear the subscription ID.
+	if sub.Status == stripe.SubscriptionStatusCanceled {
+		return types.UserSubscription{
+			PlanTier:         "free",
+			PlanStatus:       planStatus,
+			StripeCustomerID: &customerID,
+		}
+	}
+
+	return types.UserSubscription{
 		PlanTier:             "pro",
-		PlanStatus:           string(sub.Status),
+		PlanStatus:           planStatus,
 		StripeCustomerID:     &customerID,
 		StripeSubscriptionID: stripe.String(sub.ID),
-	})
+	}
 }

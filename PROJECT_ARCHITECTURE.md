@@ -203,6 +203,7 @@ CREATE INDEX idx_users_email ON users(email);
 - **User subscription columns** live on the `users` table: `plan_tier`, `plan_status`, `stripe_customer_id`, `stripe_subscription_id`, `plan_renews_at`, `current_period_start`, and `current_period_end`. Defaults assume a free active plan so legacy users continue to operate without manual data fixes.
 - **Plan constraints** enforce the allowed status values (`free`, `trialing`, `active`, `past_due`, `canceled`) while keeping tier values normalized to lower-case tokens (`free`, `pro`, `team`).
 - **Stripe lookups** benefit from dedicated indexes on `stripe_customer_id` and `stripe_subscription_id` to support webhook reconciliation flows.
+- **Stripe cancellations**: Webhooks that carry `status=canceled` (including `customer.subscription.deleted`) downgrade users to `plan_tier=free` and `plan_status=canceled`, clearing `stripe_subscription_id` but retaining `stripe_customer_id`.
 - **Daily usage accounting** lives in the `user_daily_usage` table (primary key: `(user_id, usage_date)`), which stores `chat_requests` and `articles_started` counters alongside timestamps for auditing. Upserts increment the counters so the service layer can track quotas without race conditions.
 - **Backfill guarantees**: migrations seed existing users with `plan_tier=free`, `plan_status=active`, null Stripe identifiers, and a zeroed usage row for the current UTC date so quota enforcement code can assume the data exists.
 

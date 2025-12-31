@@ -72,3 +72,5 @@ scripts/seed_topics.sql
 scripts/topic_embeddings.json
 
 *op.env
+
+.gocache

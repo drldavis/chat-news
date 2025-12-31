@@ -193,6 +193,91 @@ func TestCreateCheckoutSession_PropagatesStripeLookupError(t *testing.T) {
 	}
 }
 
+func TestHandleSubscriptionUpdated_DowngradesCanceled(t *testing.T) {
+	// Canceled subscriptions should downgrade to free and clear the subscription id.
+	store := &mockUserStore{
+		t: t,
+		getUserByStripeIDFn: func(customerID string) (*types.User, error) {
+			if customerID != "cus_123" {
+				return nil, fmt.Errorf("unexpected customer id %s", customerID)
+			}
+			return &types.User{ID: "user-1"}, nil
+		},
+		updateSubscriptionFn: func(userID string, sub types.UserSubscription) error {
+			if userID != "user-1" {
+				return fmt.Errorf("unexpected user id %s", userID)
+			}
+			if sub.PlanTier != "free" {
+				return fmt.Errorf("expected free tier, got %s", sub.PlanTier)
+			}
+			if sub.PlanStatus != string(stripe.SubscriptionStatusCanceled) {
+				return fmt.Errorf("expected canceled status, got %s", sub.PlanStatus)
+			}
+			if sub.StripeSubscriptionID != nil {
+				return fmt.Errorf("expected subscription id to be cleared, got %v", sub.StripeSubscriptionID)
+			}
+			if sub.StripeCustomerID == nil || *sub.StripeCustomerID != "cus_123" {
+				return fmt.Errorf("expected customer id cus_123, got %v", sub.StripeCustomerID)
+			}
+			return nil
+		},
+	}
+
+	svc := NewSubscriptionService(store, nil, nil)
+	sub := &stripe.Subscription{
+		ID:     "sub_canceled",
+		Status: stripe.SubscriptionStatusCanceled,
+		Customer: &stripe.Customer{
+			ID: "cus_123",
+		},
+	}
+
+	if err := svc.HandleSubscriptionUpdated(context.Background(), sub); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestHandleSubscriptionUpdated_StoresActiveSubscription(t *testing.T) {
+	// Active subscriptions should persist pro tier and subscription id.
+	store := &mockUserStore{
+		t: t,
+		getUserByStripeIDFn: func(customerID string) (*types.User, error) {
+			if customerID != "cus_123" {
+				return nil, fmt.Errorf("unexpected customer id %s", customerID)
+			}
+			return &types.User{ID: "user-1"}, nil
+		},
+		updateSubscriptionFn: func(userID string, sub types.UserSubscription) error {
+			if userID != "user-1" {
+				return fmt.Errorf("unexpected user id %s", userID)
+			}
+			if sub.PlanTier != "pro" {
+				return fmt.Errorf("expected pro tier, got %s", sub.PlanTier)
+			}
+			if sub.PlanStatus != string(stripe.SubscriptionStatusActive) {
+				return fmt.Errorf("expected active status, got %s", sub.PlanStatus)
+			}
+			if sub.StripeSubscriptionID == nil || *sub.StripeSubscriptionID != "sub_active" {
+				return fmt.Errorf("expected subscription id sub_active, got %v", sub.StripeSubscriptionID)
+			}
+			return nil
+		},
+	}
+
+	svc := NewSubscriptionService(store, nil, nil)
+	sub := &stripe.Subscription{
+		ID:     "sub_active",
+		Status: stripe.SubscriptionStatusActive,
+		Customer: &stripe.Customer{
+			ID: "cus_123",
+		},
+	}
+
+	if err := svc.HandleSubscriptionUpdated(context.Background(), sub); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
 type mockUserStore struct {
 	t *testing.T
 
