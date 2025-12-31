@@ -376,7 +376,7 @@ resource "google_cloud_scheduler_job" "article_ingestion" {
   schedule         = var.ingestion_schedule
   time_zone        = "UTC"
   region           = var.region
-  attempt_deadline = "300s" # 5 minute timeout
+  attempt_deadline = "600s" # 5 minute timeout
 
   retry_config {
     retry_count          = 3

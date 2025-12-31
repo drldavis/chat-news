@@ -36,13 +36,13 @@ export function useChatWebSocket({
   onHistory,
   onError
 }: UseChatWebSocketProps): UseChatWebSocketReturn {
-  const { token, isAuthenticated } = useAuth();
+  const { token, isAuthenticated, clearAuthState } = useAuth();
   const wsRef = useRef<WebSocket | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isConnected, setIsConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [isResponding, setIsResponding] = useState(false);
-  const [failedAttempts, setFailedAttempts] = useState(0);
+  const failedAttemptsRef = useRef(0);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const lastUserMessageRef = useRef<{ message: string; timestamp: string } | null>(null);
   const connectFunctionRef = useRef<(() => void) | null>(null);
@@ -120,7 +120,6 @@ export function useChatWebSocket({
         console.log('Chat session ready, requesting history');
         socket.send(JSON.stringify({ type: 'get_history' }));
         setIsConnected(true);
-        resendPendingMessage(socket);
         break;
 
       case 'response':
@@ -147,10 +146,19 @@ export function useChatWebSocket({
       case 'error':
         console.error('Server error:', data.message);
         setIsResponding(false);
+        if ((data.message || '').includes('INVALID_TOKEN')) {
+          // Stop reconnecting and force re-auth when the token is rejected
+          shouldReconnectRef.current = false;
+          lastUserMessageRef.current = null;
+          failedAttemptsRef.current = 0;
+          clearAuthState();
+          onError?.('Your session has expired. Please sign in again.');
+          return;
+        }
         onError?.(data.message || 'Unknown error');
         break;
     }
-  }, [articleId, handleHistoryMessages, onMessage, onError, resendPendingMessage]);
+  }, [articleId, clearAuthState, handleHistoryMessages, onMessage, onError, resendPendingMessage]);
 
   const scheduleReconnect = useCallback((retryConnect: () => void) => {
     if (!shouldReconnectRef.current) {
@@ -158,7 +166,7 @@ export function useChatWebSocket({
     }
 
     if (!lastUserMessageRef.current) {
-      setFailedAttempts(0);
+      failedAttemptsRef.current = 0;
       return;
     }
 
@@ -167,9 +175,8 @@ export function useChatWebSocket({
       reconnectTimeoutRef.current = null;
     }
 
-    let nextAttempt = failedAttempts + 1;
-
-    setFailedAttempts(nextAttempt);
+    const nextAttempt = failedAttemptsRef.current + 1;
+    failedAttemptsRef.current = nextAttempt;
     const exceededMaxAttempts = nextAttempt > maxFailedAttempts;
 
     if (exceededMaxAttempts) {
@@ -184,7 +191,7 @@ export function useChatWebSocket({
     }, delay);
 
     console.log(`WebSocket closed. Scheduling reconnect attempt #${nextAttempt} in ${delay}ms.`);
-  }, [baseReconnectDelayMs, failedAttempts, maxFailedAttempts, maxReconnectDelayMs, onError]);
+  }, [baseReconnectDelayMs, maxFailedAttempts, maxReconnectDelayMs, onError]);
 
   // Main connection effect
   useEffect(() => {
@@ -207,7 +214,7 @@ export function useChatWebSocket({
         console.log('WebSocket connected, sending authentication');
         setConnecting(false);
         isConnectingRef.current = false;
-        setFailedAttempts(0);
+        failedAttemptsRef.current = 0;
         websocket.send(JSON.stringify({ type: 'auth', token }));
       };
 
