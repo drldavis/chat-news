@@ -37,6 +37,11 @@ export function Header() {
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-4">
             <h1 className="text-2xl font-bold text-foreground">ChatNews</h1>
+            <img
+              src="/favicon.ico"
+              alt="ChatNews icon"
+              className="h-8 w-8"
+            />
           </div>
           
           <div className="flex items-center space-x-4">
