@@ -3,7 +3,6 @@ package store
 import (
 	"database/sql"
 	"fmt"
-	"time"
 
 	"github.com/drldavis/chat-news/types"
 	"github.com/jmoiron/sqlx"
@@ -15,6 +14,79 @@ type ArticleStore struct {
 
 func NewArticleStore(db *sqlx.DB) *ArticleStore {
 	return &ArticleStore{db: db}
+}
+
+type articleStats struct {
+	total    int
+	p95Score float64
+}
+
+func (s *ArticleStore) getArticleStats() (articleStats, error) {
+	var row struct {
+		Total    int     `db:"total"`
+		P95Score float64 `db:"p95_score"`
+	}
+
+	query := `
+		SELECT total, p95_score
+		FROM article_stats
+		WHERE id = 1
+	`
+
+	if err := s.db.Get(&row, query); err != nil {
+		if err == sql.ErrNoRows {
+			return s.RefreshArticleStats()
+		}
+		return articleStats{}, fmt.Errorf("failed to load article stats: %w", err)
+	}
+
+	stats := articleStats{
+		total:    row.Total,
+		p95Score: row.P95Score,
+	}
+
+	return stats, nil
+}
+
+// RefreshArticleStats recomputes and persists feed ranking stats.
+func (s *ArticleStore) RefreshArticleStats() (articleStats, error) {
+	statsQuery := `
+		SELECT
+			COUNT(*) AS total,
+			PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY score) AS p95_score
+		FROM articles
+	`
+
+	var row struct {
+		Total    int             `db:"total"`
+		P95Score sql.NullFloat64 `db:"p95_score"`
+	}
+
+	if err := s.db.Get(&row, statsQuery); err != nil {
+		return articleStats{}, fmt.Errorf("failed to compute article stats: %w", err)
+	}
+
+	stats := articleStats{
+		total: row.Total,
+	}
+	if row.P95Score.Valid {
+		stats.p95Score = row.P95Score.Float64
+	}
+
+	upsertQuery := `
+		INSERT INTO article_stats (id, total, p95_score, updated_at)
+		VALUES (1, $1, $2, NOW())
+		ON CONFLICT (id) DO UPDATE
+		SET total = EXCLUDED.total,
+		    p95_score = EXCLUDED.p95_score,
+		    updated_at = EXCLUDED.updated_at
+	`
+
+	if _, err := s.db.Exec(upsertQuery, stats.total, stats.p95Score); err != nil {
+		return articleStats{}, fmt.Errorf("failed to persist article stats: %w", err)
+	}
+
+	return stats, nil
 }
 
 // GetByID gets an article by its internal ID
@@ -139,21 +211,14 @@ func (s *ArticleStore) Update(id string, req types.CreateArticleRequest) (*types
 
 // GetSimilarArticles finds articles similar to the given vector
 func (s *ArticleStore) GetSimilarArticles(userVector types.Vector, limit, offset int) ([]types.Article, int, error) {
-	// First get the total count
-	countQuery := `SELECT COUNT(*) FROM articles`
-	var total int
-	if err := s.db.Get(&total, countQuery); err != nil {
-		return nil, 0, fmt.Errorf("failed to count articles: %w", err)
+	stats, err := s.getArticleStats()
+	if err != nil {
+		return nil, 0, err
 	}
 
 	// Get similar articles using normalized composite ranking dampened by freshness
 	query := `
-		WITH stats AS (
-			SELECT
-				PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY score) AS p95_score
-			FROM articles
-		),
-		article_scores AS (
+		WITH article_scores AS (
 			SELECT
 				a.id,
 				a.external_id,
@@ -171,10 +236,9 @@ func (s *ArticleStore) GetSimilarArticles(userVector types.Vector, limit, offset
 				a.analysis_vector,
 				LEAST((2.0 - (a.content_vector <=> $1::vector)) / 2.0, 1.0) AS content_sim,
 				LEAST((2.0 - (a.analysis_vector <=> $1::vector)) / 2.0, 1.0) AS analysis_sim,
-				COALESCE(a.score / NULLIF(s.p95_score, 0), 0) AS quality_raw,
+				COALESCE(a.score / NULLIF($2, 0), 0) AS quality_raw,
 				EXP(-EXTRACT(EPOCH FROM (NOW() - a.published_at)) / 3600 / 48) AS freshness_raw
 			FROM articles a
-			CROSS JOIN stats s
 		)
 		SELECT
 			id, external_id, title, url, content, summary, analysis, score, author,
@@ -186,16 +250,16 @@ func (s *ArticleStore) GetSimilarArticles(userVector types.Vector, limit, offset
 			) * freshness_raw AS personalized_score
 		FROM article_scores
 		ORDER BY personalized_score DESC
-		LIMIT $2 OFFSET $3
+		LIMIT $3 OFFSET $4
 	`
 
 	var articles []types.Article
-	err := s.db.Select(&articles, query, userVector.String(), limit, offset)
+	err = s.db.Select(&articles, query, userVector.String(), stats.p95Score, limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to get similar articles: %w", err)
 	}
 
-	return articles, total, nil
+	return articles, stats.total, nil
 }
 
 // GetRecentArticles gets the most recently published articles

@@ -97,6 +97,12 @@ func (s *ArticleService) IngestArticles(limit int) (*types.IngestResponse, error
 	log.Printf("Ingestion complete: %d new, %d skipped, %d errors",
 		response.getNewArticles(), response.getSkippedArticles(), len(response.getErrors()))
 
+	if response.getNewArticles() > 0 {
+		if _, err := s.articleStore.RefreshArticleStats(); err != nil {
+			log.Printf("Failed to refresh article stats after ingestion: %v", err)
+		}
+	}
+
 	// Convert back to regular response
 	finalResponse := &types.IngestResponse{
 		ProcessedArticles: response.ProcessedArticles,
@@ -365,4 +371,3 @@ func (s *ArticleService) GetByID(id string) (*types.Article, error) {
 func (s *ArticleService) CleanupOldArticles(olderThan time.Duration) (int, error) {
 	return s.articleStore.DeleteOldArticles(olderThan)
 }
-
