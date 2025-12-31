@@ -164,6 +164,11 @@ type StripeUsageCaps struct {
 - `usage_caps` capture the daily allowances for each tier. Both environments currently share the same limits (free: 1 article/20 chats, paid: 20 articles/100 chats) with unlimited feed browsing.
 - `app_base_url` defines the canonical URL used for Stripe success/cancel/portal return links; keep it aligned with your deployed frontend host.
 
+### Frontend Environment
+- `VITE_API_BASE_URL`: Backend base URL used by the web client.
+- `VITE_FEEDBACK_URL` (optional): External form link opened by the header Feedback button.
+- `VITE_FEEDBACK_RECIPIENT` (optional): Email address used for the mailto fallback when no form URL is set.
+
 ### Runtime Configuration Selection
 - The container image bundles a single `config.json`, copied from either `config.dev.json` or `config.prod.json` via the `CONFIG_FILE` Docker build argument (defaults to dev).
 - The binary accepts `-config <path>`; locally it defaults to `config.dev.json`, while the container executes `./main -config config.json` so deployments stay explicit without relying on environment variables.

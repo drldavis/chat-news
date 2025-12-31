@@ -31,6 +31,27 @@ export function Header() {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
   };
 
+  const buildFeedbackLink = () => {
+    if (import.meta.env.VITE_FEEDBACK_URL) {
+      return import.meta.env.VITE_FEEDBACK_URL;
+    }
+
+    const recipient = import.meta.env.VITE_FEEDBACK_RECIPIENT || 'feedback@example.com';
+
+    const params = new URLSearchParams({
+      subject: 'ChatNews feedback',
+      body: [
+        `User: ${getUserDisplayName()}`,
+        user?.email ? `Email: ${user.email}` : null,
+        typeof window !== 'undefined' ? `Page: ${window.location.href}` : null,
+        '',
+        'Feedback:'
+      ].filter(Boolean).join('\n')
+    });
+
+    return `mailto:${recipient}?${params.toString()}`;
+  };
+
   return (
     <header className="header border-b bg-background border-border">
       <div className="container mx-auto px-4 py-4">
@@ -52,6 +73,19 @@ export function Header() {
               onClick={() => window.location.reload()}
             >
               Refresh
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+            >
+              <a
+                href={buildFeedbackLink()}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Feedback
+              </a>
             </Button>
             {user && !isUserLoading && !hasActiveSubscription && (
               <Button

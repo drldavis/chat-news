@@ -25,7 +25,7 @@
     "usage_caps": {
       "free": {
         "unlimited_feed": true,
-        "articles_per_day": 1,
+        "articles_per_day": 3,
         "chat_requests_per_day": 20
       },
       "paid": {
