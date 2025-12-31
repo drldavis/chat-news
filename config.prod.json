@@ -20,7 +20,7 @@
     "webhook_signing_secret_name": "stripe-webhook-signing-secret",
     "price_ids": {
       "free": "STRIPE_PRICE_FREE_PROD",
-      "paid": "STRIPE_PRICE_PAID_PROD"
+      "paid": "prod_ThyZ4OPFYy3kfG"
     },
     "usage_caps": {
       "free": {
