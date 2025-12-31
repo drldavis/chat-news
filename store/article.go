@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/drldavis/chat-news/types"
 	"github.com/jmoiron/sqlx"
