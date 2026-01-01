@@ -201,7 +201,7 @@ func main() {
 	healthService := service.NewHealthService()
 	userService := service.NewUserService(userStore, cfg.DisableSignup)
 	articleService := service.NewArticleService(articleStore, userStore, hackerNewsClient, openaiClient, contentExtractor)
-	chatService := service.NewChatService(chatStore, articleStore, openaiClient, cfg.Local)
+	chatService := service.NewChatService(chatStore, articleStore, userStore, openaiClient, cfg.Local)
 	billingClient := stripebilling.New(stripeClient)
 	subscriptionService := service.NewSubscriptionService(userStore, billingClient, cfg.Stripe.PriceIDs)
 

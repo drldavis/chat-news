@@ -17,6 +17,7 @@ import (
 type ChatService struct {
 	chatStore    *store.ChatStore
 	articleStore *store.ArticleStore
+	userStore    *store.UserStore
 	openaiClient *connection.OpenAIClient
 	rateLimiter  *ChatRateLimiter
 	isLocal      bool
@@ -26,12 +27,14 @@ type ChatService struct {
 func NewChatService(
 	chatStore *store.ChatStore,
 	articleStore *store.ArticleStore,
+	userStore *store.UserStore,
 	openaiClient *connection.OpenAIClient,
 	isLocal bool,
 ) *ChatService {
 	return &ChatService{
 		chatStore:    chatStore,
 		articleStore: articleStore,
+		userStore:    userStore,
 		openaiClient: openaiClient,
 		rateLimiter:  NewChatRateLimiter(),
 		isLocal:      isLocal,
@@ -218,6 +221,11 @@ func (s *ChatService) ProcessChatMessage(ctx context.Context, userID, articleID,
 		return nil, fmt.Errorf("failed to store assistant message: %w", err)
 	}
 
+	if err := s.recordDailyUsage(userID, len(existingMessages) == 0); err != nil {
+		slog.Error("Failed to record chat usage", "error", err)
+		return nil, fmt.Errorf("failed to record usage: %w", err)
+	}
+
 	return &ChatMessageResponse{
 		MessageID:      messageID,
 		Content:        response.Content,
@@ -303,4 +311,16 @@ func (s *ChatService) GetChatHistory(userID, articleID string) ([]*types.ChatMes
 // Shutdown gracefully shuts down the chat service resources
 func (s *ChatService) Shutdown() {
 	s.rateLimiter.Shutdown()
+}
+
+func (s *ChatService) recordDailyUsage(userID string, isFirstMessage bool) error {
+	now := time.Now().UTC()
+	chatDelta := 1
+	articlesDelta := 0
+	if isFirstMessage {
+		articlesDelta = 1
+	}
+
+	_, err := s.userStore.UpsertDailyUsage(userID, now, chatDelta, articlesDelta)
+	return err
 }

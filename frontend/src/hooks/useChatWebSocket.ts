@@ -47,6 +47,7 @@ export function useChatWebSocket({
   const lastUserMessageRef = useRef<{ message: string; timestamp: string } | null>(null);
   const connectFunctionRef = useRef<(() => void) | null>(null);
   const isConnectingRef = useRef(false);
+  const hasActiveSessionRef = useRef(false);
   const shouldReconnectRef = useRef(true);
   const baseReconnectDelayMs = 1000;
   const maxReconnectDelayMs = 30000;
@@ -119,6 +120,8 @@ export function useChatWebSocket({
       case 'connected':
         console.log('Chat session ready, requesting history');
         socket.send(JSON.stringify({ type: 'get_history' }));
+        hasActiveSessionRef.current = true;
+        failedAttemptsRef.current = 0;
         setIsConnected(true);
         break;
 
@@ -160,7 +163,7 @@ export function useChatWebSocket({
     }
   }, [articleId, clearAuthState, handleHistoryMessages, onMessage, onError, resendPendingMessage]);
 
-  const scheduleReconnect = useCallback((retryConnect: () => void) => {
+  const scheduleReconnect = useCallback((retryConnect: () => void, event?: CloseEvent) => {
     if (!shouldReconnectRef.current) {
       return;
     }
@@ -181,6 +184,9 @@ export function useChatWebSocket({
 
     if (exceededMaxAttempts) {
       console.error('Max reconnect attempts reached. Giving up.');
+      shouldReconnectRef.current = false;
+      lastUserMessageRef.current = null;
+      setIsResponding(false);
       onError?.('Unable to connect to chat server. Please try again later.');
       return;
     }
@@ -190,7 +196,8 @@ export function useChatWebSocket({
       retryConnect();
     }, delay);
 
-    console.log(`WebSocket closed. Scheduling reconnect attempt #${nextAttempt} in ${delay}ms.`);
+    const closeReason = event?.reason || `code ${event?.code ?? 'unknown'}`;
+    console.log(`WebSocket closed (${closeReason}). Scheduling reconnect attempt #${nextAttempt} in ${delay}ms.`);
   }, [baseReconnectDelayMs, maxFailedAttempts, maxReconnectDelayMs, onError]);
 
   // Main connection effect
@@ -208,13 +215,13 @@ export function useChatWebSocket({
 
       setConnecting(true);
       isConnectingRef.current = true;
+      hasActiveSessionRef.current = false;
       const websocket = new WebSocket(`${WS_URL}/api/ws/chat/${articleId}`);
 
       websocket.onopen = () => {
         console.log('WebSocket connected, sending authentication');
         setConnecting(false);
         isConnectingRef.current = false;
-        failedAttemptsRef.current = 0;
         websocket.send(JSON.stringify({ type: 'auth', token }));
       };
 
@@ -231,17 +238,18 @@ export function useChatWebSocket({
         console.error('WebSocket error:', error);
       };
 
-      websocket.onclose = (_event) => {
+      websocket.onclose = (event) => {
 
         isConnectingRef.current = false;
         wsRef.current = null;
+        hasActiveSessionRef.current = false;
 
         setIsConnected(false);
         setConnecting(false);
         setIsResponding(Boolean(lastUserMessageRef.current));
 
         if (shouldReconnectRef.current) {
-          scheduleReconnect(connect);
+          scheduleReconnect(connect, event);
         }
       };
 
