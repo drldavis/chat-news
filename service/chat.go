@@ -4,31 +4,76 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"sync"
 	"time"
 
+	"github.com/drldavis/chat-news/config"
 	"github.com/drldavis/chat-news/connection"
-	"github.com/drldavis/chat-news/store"
 	"github.com/drldavis/chat-news/types"
 	"github.com/google/uuid"
 )
 
 // ChatService handles chat-related business logic
 type ChatService struct {
-	chatStore    *store.ChatStore
-	articleStore *store.ArticleStore
-	userStore    *store.UserStore
-	openaiClient *connection.OpenAIClient
-	rateLimiter  *ChatRateLimiter
+	chatStore    ChatMessageStore
+	articleStore ChatArticleStore
+	userStore    ChatUserStore
+	openaiClient ChatClient
+	usageCaps    map[string]config.StripeUsageCaps
 	isLocal      bool
+}
+
+// ChatClient captures the chat methods used by the service.
+type ChatClient interface {
+	CreateConversation(userID, articleID string) (string, error)
+	ChatWithContent(conversationID, prompt string) (*connection.GenerateResponseResult, error)
+	ChatWithWebSearch(conversationID, prompt string) (*connection.GenerateResponseResult, error)
+}
+
+// ChatMessageStore captures chat persistence operations.
+type ChatMessageStore interface {
+	GetMessagesByArticleAndUser(articleID, userID string) ([]*types.ChatMessage, error)
+	CreateMessage(message *types.ChatMessage) error
+}
+
+// ChatArticleStore captures article lookups.
+type ChatArticleStore interface {
+	GetByID(id string) (*types.Article, error)
+}
+
+// ChatUserStore captures user lookups and usage writes.
+type ChatUserStore interface {
+	GetByID(id string) (*types.User, error)
+	UpsertDailyUsage(userID string, usageDate time.Time, chatDelta, articlesDelta int) (*types.UserDailyUsage, error)
+}
+
+type openAIChatClient struct {
+	client *connection.OpenAIClient
+}
+
+// NewOpenAIChatClient adapts the concrete OpenAI client to the ChatClient interface.
+func NewOpenAIChatClient(c *connection.OpenAIClient) ChatClient {
+	return &openAIChatClient{client: c}
+}
+
+func (c *openAIChatClient) CreateConversation(userID, articleID string) (string, error) {
+	return c.client.CreateConversation(userID, articleID)
+}
+
+func (c *openAIChatClient) ChatWithContent(conversationID, prompt string) (*connection.GenerateResponseResult, error) {
+	return c.client.ChatWithContent(conversationID, prompt)
+}
+
+func (c *openAIChatClient) ChatWithWebSearch(conversationID, prompt string) (*connection.GenerateResponseResult, error) {
+	return c.client.ChatWithWebSearch(conversationID, prompt)
 }
 
 // NewChatService creates a new chat service
 func NewChatService(
-	chatStore *store.ChatStore,
-	articleStore *store.ArticleStore,
-	userStore *store.UserStore,
-	openaiClient *connection.OpenAIClient,
+	chatStore ChatMessageStore,
+	articleStore ChatArticleStore,
+	userStore ChatUserStore,
+	openaiClient ChatClient,
+	usageCaps map[string]config.StripeUsageCaps,
 	isLocal bool,
 ) *ChatService {
 	return &ChatService{
@@ -36,100 +81,9 @@ func NewChatService(
 		articleStore: articleStore,
 		userStore:    userStore,
 		openaiClient: openaiClient,
-		rateLimiter:  NewChatRateLimiter(),
+		usageCaps:    usageCaps,
 		isLocal:      isLocal,
 	}
-}
-
-// ChatRateLimiter implements in-memory sliding window rate limiting
-type ChatRateLimiter struct {
-	userRequests map[string][]time.Time
-	mu           sync.RWMutex
-	shutdown     chan struct{}
-}
-
-// NewChatRateLimiter creates a new rate limiter
-func NewChatRateLimiter() *ChatRateLimiter {
-	limiter := &ChatRateLimiter{
-		userRequests: make(map[string][]time.Time),
-		shutdown:     make(chan struct{}),
-	}
-
-	// Start cleanup goroutine to prevent memory leaks
-	go limiter.cleanup()
-
-	return limiter
-}
-
-// IsAllowed checks if user can make a chat request (20 requests per hour)
-func (rl *ChatRateLimiter) IsAllowed(userID string) bool {
-	rl.mu.Lock()
-	defer rl.mu.Unlock()
-
-	now := time.Now()
-	hourAgo := now.Add(-time.Hour)
-
-	// Get user's request timestamps
-	requests := rl.userRequests[userID]
-
-	// Filter out requests older than 1 hour
-	validRequests := make([]time.Time, 0, len(requests))
-	for _, reqTime := range requests {
-		if reqTime.After(hourAgo) {
-			validRequests = append(validRequests, reqTime)
-		}
-	}
-
-	// Check if under limit (20 requests per hour for development, 3 for production)
-	maxRequests := 20 // More generous limit for development testing
-	if len(validRequests) >= maxRequests {
-		return false
-	}
-
-	// Add current request
-	validRequests = append(validRequests, now)
-	rl.userRequests[userID] = validRequests
-
-	return true
-}
-
-// cleanup removes old entries to prevent memory leaks
-func (rl *ChatRateLimiter) cleanup() {
-	ticker := time.NewTicker(15 * time.Minute)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ticker.C:
-			rl.mu.Lock()
-			now := time.Now()
-			hourAgo := now.Add(-time.Hour)
-
-			for userID, requests := range rl.userRequests {
-				validRequests := make([]time.Time, 0, len(requests))
-				for _, reqTime := range requests {
-					if reqTime.After(hourAgo) {
-						validRequests = append(validRequests, reqTime)
-					}
-				}
-
-				if len(validRequests) == 0 {
-					delete(rl.userRequests, userID)
-				} else {
-					rl.userRequests[userID] = validRequests
-				}
-			}
-			rl.mu.Unlock()
-
-		case <-rl.shutdown:
-			return
-		}
-	}
-}
-
-// Shutdown gracefully shuts down the rate limiter cleanup goroutine
-func (rl *ChatRateLimiter) Shutdown() {
-	close(rl.shutdown)
 }
 
 // ProcessChatMessage handles a user question and generates an AI response
@@ -137,9 +91,12 @@ func (s *ChatService) ProcessChatMessage(ctx context.Context, userID, articleID,
 	// Generate message ID server-side
 	messageID := uuid.New().String()
 
-	// Check rate limits (skip in local mode)
-	if !s.isLocal && !s.rateLimiter.IsAllowed(userID) {
-		return nil, fmt.Errorf("rate limit exceeded: maximum 20 chat requests per hour")
+	user, err := s.userStore.GetByID(userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load user: %w", err)
+	}
+	if user == nil {
+		return nil, fmt.Errorf("user not found")
 	}
 
 	// Validate article exists
@@ -169,6 +126,20 @@ func (s *ChatService) ProcessChatMessage(ctx context.Context, userID, articleID,
 			return nil, fmt.Errorf("existing messages missing conversation ID")
 		}
 		slog.Debug("Using existing conversation", "conversation_id", conversationID, "user_id", userID, "article_id", articleID)
+	}
+
+	isFirstMessage := len(existingMessages) == 0
+
+	// Check limits (skip in local mode)
+	if !s.isLocal {
+		if err := s.enforceDailyChatLimit(user); err != nil {
+			return nil, err
+		}
+		if isFirstMessage {
+			if err := s.enforceDailyArticleLimit(user); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	// Store user message
@@ -221,7 +192,7 @@ func (s *ChatService) ProcessChatMessage(ctx context.Context, userID, articleID,
 		return nil, fmt.Errorf("failed to store assistant message: %w", err)
 	}
 
-	if err := s.recordDailyUsage(userID, len(existingMessages) == 0); err != nil {
+	if err := s.recordDailyUsage(userID, isFirstMessage); err != nil {
 		slog.Error("Failed to record chat usage", "error", err)
 		return nil, fmt.Errorf("failed to record usage: %w", err)
 	}
@@ -309,9 +280,7 @@ func (s *ChatService) GetChatHistory(userID, articleID string) ([]*types.ChatMes
 }
 
 // Shutdown gracefully shuts down the chat service resources
-func (s *ChatService) Shutdown() {
-	s.rateLimiter.Shutdown()
-}
+func (s *ChatService) Shutdown() {}
 
 func (s *ChatService) recordDailyUsage(userID string, isFirstMessage bool) error {
 	now := time.Now().UTC()
@@ -323,4 +292,52 @@ func (s *ChatService) recordDailyUsage(userID string, isFirstMessage bool) error
 
 	_, err := s.userStore.UpsertDailyUsage(userID, now, chatDelta, articlesDelta)
 	return err
+}
+
+func (s *ChatService) enforceDailyArticleLimit(user *types.User) error {
+	caps, ok := s.lookupUsageCaps(user.PlanTier)
+	if !ok {
+		return fmt.Errorf("usage caps not configured for plan tier %s", user.PlanTier)
+	}
+
+	if user.DailyUsage == nil {
+		return fmt.Errorf("daily usage not available for user %s", user.ID)
+	}
+
+	if user.DailyUsage.ArticlesStarted >= caps.ArticlesPerDay {
+		return fmt.Errorf("daily article limit reached: maximum %d articles per day for your plan", caps.ArticlesPerDay)
+	}
+
+	return nil
+}
+
+func (s *ChatService) enforceDailyChatLimit(user *types.User) error {
+	caps, ok := s.lookupUsageCaps(user.PlanTier)
+	if !ok {
+		return fmt.Errorf("usage caps not configured for plan tier %s", user.PlanTier)
+	}
+
+	if user.DailyUsage == nil {
+		return fmt.Errorf("daily usage not available for user %s", user.ID)
+	}
+
+	if user.DailyUsage.ChatRequests >= caps.ChatRequestsPerDay {
+		return fmt.Errorf("daily chat limit reached: maximum %d chat requests per day for your plan", caps.ChatRequestsPerDay)
+	}
+
+	return nil
+}
+
+func (s *ChatService) lookupUsageCaps(planTier string) (config.StripeUsageCaps, bool) {
+	if caps, ok := s.usageCaps[planTier]; ok {
+		return caps, true
+	}
+
+	if planTier == "pro" {
+		if caps, ok := s.usageCaps["paid"]; ok {
+			return caps, true
+		}
+	}
+
+	return config.StripeUsageCaps{}, false
 }
