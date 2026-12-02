@@ -41,9 +41,9 @@ allowed origins for the local frontend URL.
 
 Backend configuration names secrets in Google Secret Manager; it does not embed
 the secret values. Use your own OpenAI and Stripe credentials and secret names.
-The Firebase web API keys in the deployment environment files are public client
-configuration, not backend credentials. Restrict those keys to the required
-Firebase APIs; never reuse them for unrelated Google Cloud APIs.
+This application is retired. Its original Firebase API keys have been removed
+from the public source and history. Environment files contain removal markers;
+supply your own Firebase configuration in an ignored local environment file.
 
 Google OAuth client secrets must be supplied privately through
 `TF_VAR_google_client_secret` when using Terraform. See [infrastructure setup](terraform/README.md).
