@@ -74,3 +74,10 @@ scripts/topic_embeddings.json
 *op.env
 
 .gocache
+# Local build and private infrastructure overrides
+/chat-news
+*.tfvars.local
+*.auto.tfvars
+*.auto.tfvars.json
+*.pem
+*.key

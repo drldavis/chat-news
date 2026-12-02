@@ -20,4 +20,4 @@ labels = {
 
 # Google OAuth configuration
 google_client_id     = "998911278481-r3ncni2utqnr6n99n8h4pfcqjibs72v8.apps.googleusercontent.com"
-google_client_secret = "REMOVED_OAUTH_CLIENT_SECRET"
+# Supply google_client_secret through TF_VAR_google_client_secret; never commit it.

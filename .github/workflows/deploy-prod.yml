@@ -1,8 +1,7 @@
 name: CD - Deploy to Production
 
+# This application is retired; publishing source must not redeploy it.
 on:
-  release:
-    types: [published]
   workflow_dispatch:
 
 env:

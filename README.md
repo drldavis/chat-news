@@ -1,4 +1,4 @@
-# ChatNews Backend
+# MyChatNews
 
 Go service that powers ChatNews: fetches and summarizes news articles, handles chat conversations via OpenAI, and manages subscriptions with Stripe. Authentication is handled through Firebase ID tokens and data is stored in PostgreSQL.
 
@@ -6,7 +6,7 @@ Go service that powers ChatNews: fetches and summarizes news articles, handles c
 - Prereqs: Go 1.24+, Docker (for Postgres), `migrate` CLI (`go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest`), Google Cloud SDK with application-default credentials, Stripe CLI (optional for webhooks).
 - Start Postgres: `docker-compose up -d postgres`.
 - Run migrations: `migrate -path migrations -database "postgres://postgres:password@localhost:5432/chatnews?sslmode=disable" up`.
-- Launch the API: `go run main.go -config config.local.json`. Local runs still read secrets from Google Secret Manager, so ensure your ADC has access to the `chat-news-dev-473721` project.
+- Launch the API: `go run main.go -config config.local.json`. Local runs still read secrets from Google Secret Manager. Create your own Google Cloud/Firebase project, configure application-default credentials, and update `config.local.json` with your project ID and secret names. The checked-in project IDs describe the original deployment; access to that deployment is not included.
 - Health check: `curl http://localhost:8080/api/health`.
 
 ## Configuration
@@ -29,3 +29,22 @@ Go service that powers ChatNews: fetches and summarizes news articles, handles c
 ## Deployment Notes
 - Build the container with `make build-image` (or `CONFIG_FILE=config.prod.json make build-image` for prod). The image bundles the selected config as `config.json` and runs `./main -config config.json`.
 - Infrastructure definitions live in `terraform/`; see `terraform/README.md` for environment-specific workflows.
+
+## Frontend
+
+The React/TypeScript app lives in `frontend/`. Run `npm ci` there, copy
+`.env.example` to `.env.local`, fill in your own Firebase web app settings, then run
+`npm run dev`. Run `npm run build` to build the frontend. Configure the backend's
+allowed origins for the local frontend URL.
+
+## Configuration and credentials
+
+Backend configuration names secrets in Google Secret Manager; it does not embed
+the secret values. Use your own OpenAI and Stripe credentials and secret names.
+The Firebase web API keys in the deployment environment files are public client
+configuration, not backend credentials. Restrict those keys to the required
+Firebase APIs; never reuse them for unrelated Google Cloud APIs.
+
+Google OAuth client secrets must be supplied privately through
+`TF_VAR_google_client_secret` when using Terraform. See [infrastructure setup](terraform/README.md).
+Do not commit local environment overrides, generated binaries, logs, or state.

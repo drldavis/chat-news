@@ -211,3 +211,12 @@ For issues or questions:
 1. Check the troubleshooting section above
 2. Review Terraform and GCP documentation
 3. Create an issue in the project repository
+
+## Private OAuth configuration
+
+The checked-in variable files contain public configuration only. Before planning
+or applying an environment that uses Google sign-in, supply its client secret
+through `TF_VAR_google_client_secret` from your private secret store. Use a separate
+secret for each environment. Never put a client secret in a tracked `.tfvars` file.
+Terraform state can also contain secrets; keep remote state access restricted and
+never commit local state, plan files, or private variable overrides.
